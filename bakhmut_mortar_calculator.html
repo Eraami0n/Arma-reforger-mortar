@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arma Reforger Mortar Calculator — CIE Bakhmut_Skini</title>
+<style>
+  :root {
+    --bg: #0b1017;
+    --panel: #131b26;
+    --panel2: #1a2433;
+    --border: #2a394e;
+    --text: #e6edf3;
+    --muted: #8b9bb4;
+    --accent: #f59e0b;
+    --blue: #38bdf8;
+    --red: #f43f5e;
+    --green: #22c55e;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .app {
+    display: flex; width: 100vw; height: 100vh;
+  }
+  /* Left Sidebar */
+  .sidebar {
+    width: 390px; min-width: 350px; max-width: 420px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  .sidebar::-webkit-scrollbar { width: 6px; }
+  .sidebar::-webkit-scrollbar-thumb { background: #2d3d52; border-radius: 3px; }
+  .brand {
+    padding: 12px 16px;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    border-bottom: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+  }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.3px; }
+  .brand .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .sec {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sec-title {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.9px; color: var(--muted); margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .btn-row { display: flex; gap: 6px; }
+  .btn {
+    flex: 1; padding: 7px 9px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.12s; text-align: center;
+  }
+  .btn:hover { border-color: #4b6587; background: #223044; }
+  .btn.active-blue { background: rgba(56,189,248,0.18); border-color: var(--blue); color: #bae6fd; }
+  .btn.active-red { background: rgba(244,63,94,0.18); border-color: var(--red); color: #fecdd3; }
+  .btn.active-amber { background: rgba(245,158,11,0.18); border-color: var(--accent); color: #fde68a; }
+
+  select, input[type="text"], input[type="number"] {
+    width: 100%; padding: 6px 8px; border-radius: 5px;
+    border: 1px solid var(--border); background: #0d141e;
+    color: var(--text); font-size: 12.5px; font-family: inherit;
+    user-select: text;
+  }
+  input.mono { font-family: Consolas, monospace; font-weight: 700; }
+
+  .coord-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .coord-box {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 9px;
+  }
+  .coord-box.mortar { border-top: 3px solid var(--blue); }
+  .coord-box.target { border-top: 3px solid var(--red); }
+  .coord-box label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 3px; font-weight: 700; text-transform: uppercase; }
+  .coord-elev { font-size: 11px; color: var(--muted); margin-top: 4px; font-family: Consolas, monospace; }
+
+  /* Big Firing Solution Readout */
+  .solution-hero {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .stat-card {
+    background: #0c121c; border: 1px solid var(--border);
+    border-radius: 6px; padding: 9px 10px; text-align: center;
+  }
+  .stat-card.primary { border-color: var(--accent); background: rgba(245,158,11,0.08); }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; }
+  .stat-val { font-size: 23px; font-weight: 800; font-family: Consolas, monospace; color: #fff; margin-top: 2px; line-height: 1.1; }
+  .stat-card.primary .stat-val { color: #fbbf24; }
+  .stat-sub { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; margin-top: 2px; }
+
+  .mini-stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    margin-bottom: 8px;
+  }
+  .mini-stat {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 5px; padding: 5px 6px; text-align: center;
+  }
+  .mini-stat .k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; }
+  .mini-stat .v { font-size: 13px; font-weight: 700; font-family: Consolas, monospace; margin-top: 1px; }
+
+  .charge-table {
+    width: 100%; border-collapse: collapse; font-size: 11.5px; font-family: Consolas, monospace;
+  }
+  .charge-table th {
+    text-align: left; padding: 4px 5px; font-size: 10px; color: var(--muted);
+    border-bottom: 1px solid var(--border); font-family: "Segoe UI", sans-serif;
+  }
+  .charge-table td {
+    padding: 5px 5px; border-bottom: 1px solid #1e2a3a;
+  }
+  .charge-table tr { cursor: pointer; }
+  .charge-table tr:hover td { background: rgba(255,255,255,0.04); }
+  .charge-table tr.sel td { background: rgba(245,158,11,0.16); color: #fde68a; font-weight: 700; }
+  .charge-table tr.oor td { opacity: 0.35; cursor: not-allowed; }
+
+  /* Profile Canvas */
+  #profileCanvas {
+    width: 100%; height: 96px; display: block;
+    background: #0a0f16; border: 1px solid var(--border); border-radius: 5px;
+    margin-top: 6px;
+  }
+
+  /* Shift/Walk-in controls */
+  .shift-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px;
+  }
+  .shift-btn {
+    padding: 5px 4px; font-size: 11px; border-radius: 4px;
+    border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); cursor: pointer; font-weight: 600;
+  }
+  .shift-btn:hover { border-color: var(--red); background: rgba(244,63,94,0.15); }
+
+  /* Presets list */
+  .preset-item {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 5px; padding: 7px 9px; margin-top: 6px; cursor: pointer;
+    transition: border-color 0.12s;
+  }
+  .preset-item:hover { border-color: var(--accent); }
+  .preset-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
+  .preset-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+  /* Map Viewport */
+  .map-stage {
+    flex: 1; position: relative; overflow: hidden; background: #0d131c;
+    cursor: crosshair;
+  }
+  #mapCanvas { width: 100%; height: 100%; display: block; }
+  .hud-top {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+  .hud-pill {
+    pointer-events: auto;
+    background: rgba(11,16,23,0.88); backdrop-filter: blur(6px);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 11px; font-size: 12px; display: flex; align-items: center; gap: 10px;
+  }
+  .hud-pill label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 11.5px; }
+  .hud-bottom {
+    position: absolute; bottom: 12px; left: 12px;
+    background: rgba(11,16,23,0.9); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font-family: Consolas, monospace; font-size: 12px;
+    pointer-events: none;
+  }
+  .zoom-controls {
+    position: absolute; bottom: 12px; right: 12px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .zbtn {
+    width: 34px; height: 34px; border-radius: 6px;
+    background: rgba(19,27,38,0.92); border: 1px solid var(--border);
+    color: var(--text); font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .zbtn:hover { border-color: var(--accent); }
+  .warn-banner {
+    background: rgba(244,63,94,0.15); border: 1px solid var(--red);
+    color: #fecdd3; padding: 6px 8px; border-radius: 5px; font-size: 11.5px; margin-bottom: 8px;
+  }
+  .ok-banner {
+    background: rgba(34,197,94,0.12); border: 1px solid var(--green);
+    color: #bbf7d0; padding: 5px 8px; border-radius: 5px; font-size: 11px; margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Arma Reforger Mortar Calculator</h1>
+      <div class="sub">CIE Bakhmut_Skini Conflict • Точна карта висот + 8 точок</div>
+    </div>
+
+    <!-- Weapon & Mode -->
+    <div class="sec">
+      <div class="sec-title"><span>1. Система та режим кліку на мапі</span></div>
+      <select id="weaponSelect" style="margin-bottom:8px;">
+        <option value="2B14">2B14 Поднос (82мм • 6000 тис. • RU/UA • до 2300 м)</option>
+        <option value="M252">M252 (81мм • 6400 NATO mils • US/UA • до 2900 м)</option>
+        <option value="M120">120мм / Мод-міномет (6000 тис. • до 3000 м)</option>
+      </select>
+      <div class="btn-row">
+        <button id="modeMortar" class="btn active-blue">🔵 Поставити міномет</button>
+        <button id="modeTarget" class="btn">🎯 Поставити ціль</button>
+      </div>
+      <div style="font-size:10.5px; color:var(--muted); margin-top:5px;">
+        ЛКМ — поставити обрану точку • Shift+ЛКМ — міномет • ПКМ/перетягування — рухати мапу • Коліщатко — зум
+      </div>
+    </div>
+
+    <!-- Coordinates -->
+    <div class="sec">
+      <div class="sec-title"><span>2. Координати (8-зн. сітка Arma)</span></div>
+      <div class="coord-grid">
+        <div class="coord-box mortar">
+          <label>🔵 Міномет</label>
+          <input id="mortarGrid" class="mono" type="text" placeholder="0751 0715" />
+          <div id="mortarElevTxt" class="coord-elev">Висота: — м</div>
+        </div>
+        <div class="coord-box target">
+          <label>🎯 Ціль</label>
+          <input id="targetGrid" class="mono" type="text" placeholder="0865 0786" />
+          <div id="targetElevTxt" class="coord-elev">Висота: — м</div>
+        </div>
+      </div>
+      <div class="shift-grid">
+        <button class="shift-btn" onclick="shiftTarget(0, 50)">↑ +50м Далі</button>
+        <button class="shift-btn" onclick="shiftTarget(0, -50)">↓ -50м Ближ.</button>
+        <button class="shift-btn" onclick="shiftTarget(-50, 0)">← 50м Вліво</button>
+        <button class="shift-btn" onclick="shiftTarget(50, 0)">→ 50м Вправо</button>
+      </div>
+    </div>
+
+    <!-- Firing Solution -->
+    <div class="sec">
+      <div class="sec-title">
+        <span>3. Параметри прицілювання</span>
+        <span id="milSystemBadge" style="color:var(--accent); font-family:Consolas,monospace;">6000 MILS</span>
+      </div>
+      <div id="rangeWarn" class="warn-banner" style="display:none;"></div>
+      <div class="solution-hero">
+        <div class="stat-card primary">
+          <div class="stat-label">Азимут (Mils)</div>
+          <div id="outAzMils" class="stat-val">—</div>
+          <div id="outAzDeg" class="stat-sub">—°</div>
+        </div>
+        <div class="stat-card primary">
+          <div class="stat-label">Приціл / Кут (Mils)</div>
+          <div id="outElevMils" class="stat-val">—</div>
+          <div id="outChargeName" class="stat-sub">Заряд —</div>
+        </div>
+      </div>
+
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">Дистанція</div><div id="outDist" class="v">— м</div></div>
+        <div class="mini-stat"><div class="k">Перепад Δh</div><div id="outDh" class="v">— м</div></div>
+        <div class="mini-stat"><div class="k">Час польоту</div><div id="outTof" class="v">— с</div></div>
+        <div class="mini-stat"><div class="k">Апогей</div><div id="outApogee" class="v">— м</div></div>
+        <div class="mini-stat"><div class="k">dElev/100м</div><div id="outDElev" class="v">—</div></div>
+        <div class="mini-stat"><div class="k">Розсіювання</div><div id="outDisp" class="v">±— м</div></div>
+      </div>
+
+      <table class="charge-table">
+        <thead>
+          <tr><th>Заряд</th><th>Дальність</th><th>Приціл</th><th>Час</th><th>Розс.</th></tr>
+        </thead>
+        <tbody id="chargeTableBody"></tbody>
+      </table>
+
+      <canvas id="profileCanvas" width="360" height="96"></canvas>
+      <div id="trajStatus" class="ok-banner" style="display:none;"></div>
+    </div>
+
+    <!-- Precomputed Optimal Mortar Positions -->
+    <div class="sec" style="border-bottom:none;">
+      <div class="sec-title"><span>4. Оптимальні позиції (800–3000 м)</span></div>
+      <select id="basePresetSelect"></select>
+      <div id="presetList"></div>
+    </div>
+  </aside>
+
+  <!-- RIGHT MAP VIEWPORT -->
+  <main class="map-stage" id="mapStage">
+    <canvas id="mapCanvas"></canvas>
+    <div class="hud-top">
+      <div class="hud-pill">
+        <label><input type="checkbox" id="chkGrid" checked> Сітка</label>
+        <label><input type="checkbox" id="chkBases" checked> Точки Conflict</label>
+        <label><input type="checkbox" id="chkPresets" checked> Позиції мінометів</label>
+        <label><input type="checkbox" id="chkRings" checked> Кільця дальності</label>
+      </div>
+      <div class="hud-pill">
+        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр Bakhmut</button>
+        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
+      </div>
+    </div>
+    <div class="hud-bottom" id="cursorHud">Сітка: — • X: — Z: — • Висота: — м</div>
+    <div class="zoom-controls">
+      <button class="zbtn" onclick="zoomBy(1.35)">+</button>
+      <button class="zbtn" onclick="zoomBy(1/1.35)">−</button>
+      <button class="zbtn" style="font-size:13px;" onclick="centerOnCombat()">⌖</button>
+    </div>
+  </main>
+</div>
+
+<script src="bakhmut_data.js"></script>
+<script>
+// =========================================================================
+// 1. BALLISTIC MODELS (Calibrated to Arma Reforger 1.3+ M252 & 2B14 tables)
+// =========================================================================
+const G = 9.81;
+const WEAPONS = {
+  "2B14": {
+    name: "2B14 Поднос (82мм)",
+    milsCircle: 6000,
+    minElevMils: 750,  // 45 deg
+    maxElevMils: 1460, // 87.6 deg
+    charges: [
+      { ring: 0, label: "Заряд 0", v0: 71.8,  drag: 0.00018, minR: 50,  maxR: 500,  disp: 13 },
+      { ring: 1, label: "Заряд 1", v0: 95.8,  drag: 0.00018, minR: 100, maxR: 850,  disp: 21 },
+      { ring: 2, label: "Заряд 2", v0: 121.8, drag: 0.00017, minR: 200, maxR: 1400, disp: 33 },
+      { ring: 3, label: "Заряд 3", v0: 143.2, drag: 0.00016, minR: 300, maxR: 1850, disp: 44 },
+      { ring: 4, label: "Заряд 4", v0: 161.5, drag: 0.00015, minR: 400, maxR: 2300, disp: 56 }
+    ]
+  },
+  "M252": {
+    name: "M252 (81мм NATO)",
+    milsCircle: 6400,
+    minElevMils: 800,  // 45 deg
+    maxElevMils: 1555, // 87.5 deg
+    charges: [
+      { ring: 0, label: "Кільце 0", v0: 72.0,  drag: 0.00017, minR: 50,  maxR: 500,  disp: 12 },
+      { ring: 1, label: "Кільце 1", v0: 104.5, drag: 0.00016, minR: 100, maxR: 1020, disp: 20 },
+      { ring: 2, label: "Кільце 2", v0: 133.5, drag: 0.00015, minR: 200, maxR: 1650, disp: 32 },
+      { ring: 3, label: "Кільце 3", v0: 158.0, drag: 0.00014, minR: 300, maxR: 2300, disp: 45 },
+      { ring: 4, label: "Кільце 4", v0: 179.5, drag: 0.00013, minR: 400, maxR: 2900, disp: 58 }
+    ]
+  },
+  "M120": {
+    name: "120мм / Мод-міномет",
+    milsCircle: 6000,
+    minElevMils: 750,
+    maxElevMils: 1450,
+    charges: [
+      { ring: 1, label: "Заряд 1", v0: 112.0, drag: 0.00012, minR: 250, maxR: 1200, disp: 24 },
+      { ring: 2, label: "Заряд 2", v0: 142.0, drag: 0.00011, minR: 400, maxR: 1900, disp: 38 },
+      { ring: 3, label: "Заряд 3", v0: 167.0, drag: 0.00010, minR: 600, maxR: 2550, disp: 50 },
+      { ring: 4, label: "Заряд 4", v0: 186.0, drag: 0.00010, minR: 800, maxR: 3100, disp: 62 }
+    ]
+  }
+};
+
+// Numerical RK2 trajectory simulation with quadratic air drag
+function simulateShot(v0, drag, angleRad, targetDh) {
+  let x = 0, y = 0;
+  let vx = v0 * Math.cos(angleRad);
+  let vy = v0 * Math.sin(angleRad);
+  const dt = 0.04;
+  let t = 0, maxY = 0;
+  let prevX = 0, prevY = 0, prevT = 0;
+  for (let i = 0; i < 2500; i++) {
+    prevX = x; prevY = y; prevT = t;
+    const speed = Math.hypot(vx, vy);
+    const ax = -drag * speed * vx;
+    const ay = -G - drag * speed * vy;
+    // midpoint step
+    const vx2 = vx + ax * dt * 0.5;
+    const vy2 = vy + ay * dt * 0.5;
+    const sp2 = Math.hypot(vx2, vy2);
+    x += vx2 * dt;
+    y += vy2 * dt;
+    vx += (-drag * sp2 * vx2) * dt;
+    vy += (-G - drag * sp2 * vy2) * dt;
+    t += dt;
+    if (y > maxY) maxY = y;
+    // Crossing target height on descending branch
+    if (vy < 0 && y <= targetDh && prevY >= targetDh) {
+      const frac = (prevY - targetDh) / (prevY - y + 1e-9);
+      return {
+        range: prevX + (x - prevX) * frac,
+        tof: prevT + dt * frac,
+        apogee: maxY,
+        reached: true
+      };
+    }
+    if (y < targetDh - 250) break;
+  }
+  return { range: x, tof: t, apogee: maxY, reached: false };
+}
+
+// Binary search high-angle elevation (45..88 deg) for exact range & altitude difference
+function solveCharge(weapon, ch, targetDist, dh) {
+  // Check max range near 45 deg
+  const minAng = (weapon.minElevMils / weapon.milsCircle) * Math.PI * 2;
+  const maxAng = (weapon.maxElevMils / weapon.milsCircle) * Math.PI * 2;
+  const maxShot = simulateShot(ch.v0, ch.drag, minAng, dh);
+  if (!maxShot.reached || targetDist > maxShot.range || targetDist > ch.maxR + 40) return null;
+  const minShot = simulateShot(ch.v0, ch.drag, maxAng, dh);
+  if (targetDist < Math.max(ch.minR, minShot.range)) return null;
+
+  let lo = minAng, hi = maxAng;
+  let best = null;
+  for (let iter = 0; iter < 26; iter++) {
+    const mid = (lo + hi) * 0.5;
+    const s = simulateShot(ch.v0, ch.drag, mid, dh);
+    if (!s.reached || s.range < targetDist) {
+      hi = mid; // lower angle = longer range on high arc
+    } else {
+      lo = mid;
+      best = { angleRad: mid, ...s };
+    }
+  }
+  if (!best) return null;
+  const elevMils = (best.angleRad / (Math.PI * 2)) * weapon.milsCircle;
+
+  // Compute dElev / 100m altitude sensitivity
+  const sPlus = solveAngleOnly(ch, targetDist, dh + 50, minAng, maxAng);
+  const dElev100 = sPlus ? ((sPlus - best.angleRad) / (Math.PI * 2) * weapon.milsCircle) * 2 : 0;
+
+  return {
+    charge: ch,
+    elevMils,
+    angleRad: best.angleRad,
+    tof: best.tof,
+    apogee: best.apogee,
+    dElev100
+  };
+}
+
+function solveAngleOnly(ch, targetDist, dh, minAng, maxAng) {
+  const maxShot = simulateShot(ch.v0, ch.drag, minAng, dh);
+  if (!maxShot.reached || targetDist > maxShot.range) return null;
+  let lo = minAng, hi = maxAng;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) * 0.5;
+    const s = simulateShot(ch.v0, ch.drag, mid, dh);
+    if (!s.reached || s.range < targetDist) hi = mid; else lo = mid;
+  }
+  return (lo + hi) * 0.5;
+}
+
+// =========================================================================
+// 2. HEIGHTMAP DECODER (512x512 exact elevation from Bakhmut_Skini)
+// =========================================================================
+const D = window.BAKHMUT_DATA;
+const hmRaw = (() => {
+  const bin = atob(D.hmBase64);
+  const u16 = new Uint16Array(D.hmSize * D.hmSize);
+  for (let i = 0; i < u16.length; i++) {
+    u16[i] = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+  }
+  return u16;
+})();
+
+function getElev(x, z) {
+  const s = D.hmSize;
+  const gx = Math.max(0, Math.min(s - 1.001, x / (D.mapSize / s)));
+  const gz = Math.max(0, Math.min(s - 1.001, z / (D.mapSize / s)));
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  const fx = gx - ix, fz = gz - iz;
+  const q00 = hmRaw[iz * s + ix], q10 = hmRaw[iz * s + ix + 1];
+  const q01 = hmRaw[(iz + 1) * s + ix], q11 = hmRaw[(iz + 1) * s + ix + 1];
+  const q = (q00 * (1 - fx) + q10 * fx) * (1 - fz) + (q01 * (1 - fx) + q11 * fx) * fz;
+  return D.minElev + (q / 65535) * (D.maxElev - D.minElev);
+}
+
+function fmtGrid(x, z) {
+  const gx = String(Math.round(x / 10)).padStart(4, "0");
+  const gz = String(Math.round(z / 10)).padStart(4, "0");
+  return gx + " " + gz;
+}
+
+function parseGrid(str) {
+  const m = str.trim().replace(/[,/]/g, " ").split(/\s+/);
+  if (m.length !== 2) return null;
+  const a = m[0], b = m[1];
+  if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return null;
+  let x = parseInt(a, 10), z = parseInt(b, 10);
+  if (a.length === 3) x *= 100;
+  else if (a.length === 4) x *= 10;
+  if (b.length === 3) z *= 100;
+  else if (b.length === 4) z *= 10;
+  if (x < 0 || x > D.mapSize || z < 0 || z > D.mapSize) return null;
+  return { x, z };
+}
+
+// =========================================================================
+// 3. APP STATE & MAP INTERACTION
+// =========================================================================
+const canvas = document.getElementById("mapCanvas");
+const ctx = canvas.getContext("2d");
+const mapImg = new Image();
+mapImg.src = "bakhmut_skini_map.jpg";
+
+let state = {
+  weaponId: "2B14",
+  mode: "target", // "mortar" | "target"
+  mortar: { x: 7510, z: 7150 },
+  target: { x: 8646.6, z: 7858.9 }, // Lumbermill default
+  selectedRing: null,
+  solutions: [],
+  camX: 7400, camZ: 7200, zoom: 0.14, // px per meter
+  dragging: false, dragStartX: 0, dragStartY: 0, dragMoved: false,
+  hover: null
+};
+
+mapImg.onload = () => { resize(); centerOnCombat(); recalculate(); };
+
+function resize() {
+  const r = document.getElementById("mapStage").getBoundingClientRect();
+  canvas.width = r.width * devicePixelRatio;
+  canvas.height = r.height * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  render();
+}
+window.addEventListener("resize", resize);
+
+function worldToScreen(wx, wz) {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  return {
+    x: w * 0.5 + (wx - state.camX) * state.zoom,
+    y: h * 0.5 - (wz - state.camZ) * state.zoom
+  };
+}
+function screenToWorld(sx, sy) {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  return {
+    x: state.camX + (sx - w * 0.5) / state.zoom,
+    z: state.camZ - (sy - h * 0.5) / state.zoom
+  };
+}
+
+function centerOnCombat() {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  state.camX = 7550; state.camZ = 7150;
+  state.zoom = Math.min(w, h) / 6200;
+  render();
+}
+
+function zoomBy(factor, cx, cy) {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  if (cx === undefined) { cx = w * 0.5; cy = h * 0.5; }
+  const before = screenToWorld(cx, cy);
+  state.zoom = Math.max(0.05, Math.min(2.2, state.zoom * factor));
+  const after = screenToWorld(cx, cy);
+  state.camX += (before.x - after.x);
+  state.camZ += (before.z - after.z);
+  render();
+}
+
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  zoomBy(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+canvas.addEventListener("mousedown", e => {
+  state.dragging = true;
+  state.dragMoved = false;
+  state.dragStartX = e.clientX;
+  state.dragStartY = e.clientY;
+  state.dragBtn = e.button;
+});
+
+window.addEventListener("mousemove", e => {
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (state.dragging) {
+    const dx = e.clientX - state.dragStartX, dy = e.clientY - state.dragStartY;
+    if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
+    if (state.dragMoved) {
+      state.camX -= dx / state.zoom;
+      state.camZ += dy / state.zoom;
+      state.dragStartX = e.clientX;
+      state.dragStartY = e.clientY;
+      render();
+    }
+  }
+  if (sx >= 0 && sy >= 0 && sx <= r.width && sy <= r.height) {
+    const wp = screenToWorld(sx, sy);
+    if (wp.x >= 0 && wp.x <= D.mapSize && wp.z >= 0 && wp.z <= D.mapSize) {
+      state.hover = wp;
+      const el = getElev(wp.x, wp.z);
+      document.getElementById("cursorHud").textContent =
+        `Сітка: ${fmtGrid(wp.x, wp.z)}  •  X: ${Math.round(wp.x)}  Z: ${Math.round(wp.z)}  •  Висота: ${el.toFixed(1)} м`;
+    }
+  }
+});
+
+window.addEventListener("mouseup", e => {
+  if (!state.dragging) return;
+  const wasMoved = state.dragMoved;
+  const btn = state.dragBtn;
+  state.dragging = false;
+  if (wasMoved || btn !== 0) return;
+
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return;
+  const wp = screenToWorld(sx, sy);
+  if (wp.x < 0 || wp.x > D.mapSize || wp.z < 0 || wp.z > D.mapSize) return;
+
+  // Snap to clicked Conflict base if within 14px
+  if (document.getElementById("chkBases").checked) {
+    for (const b of D.bases) {
+      const sp = worldToScreen(b.x, b.z);
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 14) {
+        if (e.shiftKey || state.mode === "mortar") state.mortar = { x: b.x, z: b.z };
+        else state.target = { x: b.x, z: b.z };
+        recalculate();
+        return;
+      }
+    }
+  }
+  // Snap to recommended mortar spot if clicked
+  if (document.getElementById("chkPresets").checked) {
+    const selBase = document.getElementById("basePresetSelect").value;
+    const spots = D.mortarPositions[selBase] || [];
+    for (const m of spots) {
+      const sp = worldToScreen(m.x, m.z);
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 13) {
+        state.mortar = { x: m.x, z: m.z };
+        const tb = D.bases.find(b => b.name === selBase);
+        if (tb) state.target = { x: tb.x, z: tb.z };
+        recalculate();
+        return;
+      }
+    }
+  }
+
+  if (e.shiftKey || state.mode === "mortar") state.mortar = wp;
+  else state.target = wp;
+  recalculate();
+});
+
+// Mode buttons & weapon select
+document.getElementById("modeMortar").onclick = () => setMode("mortar");
+document.getElementById("modeTarget").onclick = () => setMode("target");
+function setMode(m) {
+  state.mode = m;
+  document.getElementById("modeMortar").className = "btn" + (m === "mortar" ? " active-blue" : "");
+  document.getElementById("modeTarget").className = "btn" + (m === "target" ? " active-red" : "");
+}
+setMode("target");
+
+document.getElementById("weaponSelect").onchange = e => {
+  state.weaponId = e.target.value;
+  state.selectedRing = null;
+  recalculate();
+};
+
+["chkGrid","chkBases","chkPresets","chkRings"].forEach(id => {
+  document.getElementById(id).onchange = () => render();
+});
+
+document.getElementById("mortarGrid").onchange = e => {
+  const p = parseGrid(e.target.value);
+  if (p) { state.mortar = p; recalculate(); }
+};
+document.getElementById("targetGrid").onchange = e => {
+  const p = parseGrid(e.target.value);
+  if (p) { state.target = p; recalculate(); }
+};
+
+function swapPoints() {
+  const tmp = state.mortar; state.mortar = state.target; state.target = tmp;
+  recalculate();
+}
+
+function shiftTarget(rightM, forwardM) {
+  const dx = state.target.x - state.mortar.x;
+  const dz = state.target.z - state.mortar.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  const ux = dx / dist, uz = dz / dist; // forward unit vector
+  const rx = uz, rz = -ux;              // right unit vector
+  state.target.x = Math.max(0, Math.min(D.mapSize, state.target.x + ux * forwardM + rx * rightM));
+  state.target.z = Math.max(0, Math.min(D.mapSize, state.target.z + uz * forwardM + rz * rightM));
+  recalculate();
+}
+
+// =========================================================================
+// 4. RECALCULATE FIRING SOLUTION & RENDER
+// =========================================================================
+function recalculate() {
+  const wpn = WEAPONS[state.weaponId];
+  document.getElementById("milSystemBadge").textContent = wpn.milsCircle + " MILS";
+
+  const mx = state.mortar.x, mz = state.mortar.z;
+  const tx = state.target.x, tz = state.target.z;
+  const mElev = getElev(mx, mz);
+  const tElev = getElev(tx, tz);
+  const dh = tElev - mElev;
+
+  document.getElementById("mortarGrid").value = fmtGrid(mx, mz);
+  document.getElementById("targetGrid").value = fmtGrid(tx, tz);
+  document.getElementById("mortarElevTxt").textContent = `Висота: ${mElev.toFixed(1)} м`;
+  document.getElementById("targetElevTxt").textContent = `Висота: ${tElev.toFixed(1)} м`;
+
+  const dx = tx - mx, dz = tz - mz;
+  const dist = Math.hypot(dx, dz);
+  let azDeg = Math.atan2(dx, dz) * 180 / Math.PI;
+  if (azDeg < 0) azDeg += 360;
+  const azMils = (azDeg / 360) * wpn.milsCircle;
+
+  document.getElementById("outAzMils").textContent = Math.round(azMils);
+  document.getElementById("outAzDeg").textContent = azDeg.toFixed(1) + "°";
+  document.getElementById("outDist").textContent = Math.round(dist) + " м";
+  document.getElementById("outDh").textContent = (dh >= 0 ? "+" : "") + dh.toFixed(1) + " м";
+
+  // Solve all charges
+  const sols = wpn.charges.map(ch => ({ ch, sol: solveCharge(wpn, ch, dist, dh) }));
+  state.solutions = sols;
+  const valid = sols.filter(x => x.sol !== null);
+
+  // Pick selected or lowest-dispersion valid charge (prefer lowest valid charge for tightest dispersion)
+  let active = valid.find(x => x.ch.ring === state.selectedRing);
+  if (!active && valid.length > 0) {
+    active = valid[0];
+    state.selectedRing = active.ch.ring;
+  }
+
+  const warnEl = document.getElementById("rangeWarn");
+  if (!active) {
+    warnEl.style.display = "block";
+    const maxR = wpn.charges[wpn.charges.length - 1].maxR;
+    warnEl.textContent = dist > maxR
+      ? `⚠️ Поза межами дальності ${wpn.name} (макс. ${maxR} м, зараз ${Math.round(dist)} м). Оберіть M252 або 120мм.`
+      : `⚠️ Занадто близько для ${wpn.name} (${Math.round(dist)} м).`;
+    document.getElementById("outElevMils").textContent = "—";
+    document.getElementById("outChargeName").textContent = "Поза діапазоном";
+    document.getElementById("outTof").textContent = "— с";
+    document.getElementById("outApogee").textContent = "— м";
+    document.getElementById("outDElev").textContent = "—";
+    document.getElementById("outDisp").textContent = "—";
+  } else {
+    warnEl.style.display = "none";
+    const s = active.sol;
+    document.getElementById("outElevMils").textContent = Math.round(s.elevMils);
+    document.getElementById("outChargeName").textContent = active.ch.label;
+    document.getElementById("outTof").textContent = s.tof.toFixed(1) + " с";
+    document.getElementById("outApogee").textContent = "+" + Math.round(s.apogee) + " м";
+    document.getElementById("outDElev").textContent = (s.dElev100 >= 0 ? "+" : "") + Math.round(s.dElev100);
+    document.getElementById("outDisp").textContent = "±" + active.ch.disp + " м";
+  }
+
+  // Render Charge Table
+  const tbody = document.getElementById("chargeTableBody");
+  tbody.innerHTML = "";
+  for (const item of sols) {
+    const tr = document.createElement("tr");
+    if (!item.sol) tr.className = "oor";
+    else if (active && item.ch.ring === active.ch.ring) tr.className = "sel";
+    tr.innerHTML = `
+      <td>${item.ch.label}</td>
+      <td>${item.ch.minR}–${item.ch.maxR}м</td>
+      <td>${item.sol ? Math.round(item.sol.elevMils) : "—"}</td>
+      <td>${item.sol ? item.sol.tof.toFixed(1) + "с" : "—"}</td>
+      <td>±${item.ch.disp}м</td>
+    `;
+    if (item.sol) {
+      tr.onclick = () => { state.selectedRing = item.ch.ring; recalculate(); };
+    }
+    tbody.appendChild(tr);
+  }
+
+  drawProfile(active ? active.sol : null, dist, mElev, tElev);
+  render();
+}
+
+// Draw terrain elevation profile + mortar trajectory arc & check hill clearance!
+function drawProfile(sol, dist, mElev, tElev) {
+  const pc = document.getElementById("profileCanvas");
+  const pctx = pc.getContext("2d");
+  const W = pc.width, H = pc.height;
+  pctx.clearRect(0, 0, W, H);
+  if (dist < 10) return;
+
+  const samples = 60;
+  const terr = [];
+  let minH = Math.min(mElev, tElev), maxH = Math.max(mElev, tElev);
+  for (let i = 0; i <= samples; i++) {
+    const f = i / samples;
+    const h = getElev(state.mortar.x + (state.target.x - state.mortar.x) * f, state.mortar.z + (state.target.z - state.mortar.z) * f);
+    terr.push(h);
+    if (h < minH) minH = h;
+    if (h > maxH) maxH = h;
+  }
+
+  const arcH = sol ? Math.max(maxH, mElev + sol.apogee) : maxH + 40;
+  const spanH = Math.max(20, arcH - minH + 15);
+  const toY = h => H - 10 - ((h - minH) / spanH) * (H - 18);
+
+  // Fill terrain
+  pctx.beginPath();
+  pctx.moveTo(0, H);
+  for (let i = 0; i <= samples; i++) pctx.lineTo((i / samples) * W, toY(terr[i]));
+  pctx.lineTo(W, H);
+  pctx.closePath();
+  pctx.fillStyle = "rgba(100, 116, 139, 0.35)";
+  pctx.fill();
+  pctx.strokeStyle = "#94a3b8";
+  pctx.lineWidth = 1.4;
+  pctx.stroke();
+
+  const statusEl = document.getElementById("trajStatus");
+  if (sol) {
+    // Draw parabolic/simulated arc
+    let hitHill = false;
+    pctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const f = i / samples;
+      // Smooth trajectory visual height matching start, apogee, end
+      const baseLine = mElev + (tElev - mElev) * f;
+      const arch = 4 * f * (1 - f) * (sol.apogee - Math.max(0, (tElev - mElev) * 0.5));
+      const yVal = baseLine + arch;
+      if (i > 1 && i < samples - 1 && yVal < terr[i] + 3) hitHill = true;
+      const px = f * W, py = toY(yVal);
+      if (i === 0) pctx.moveTo(px, py); else pctx.lineTo(px, py);
+    }
+    pctx.strokeStyle = hitHill ? "#f43f5e" : "#fbbf24";
+    pctx.lineWidth = 2;
+    pctx.setLineDash([4, 3]);
+    pctx.stroke();
+    pctx.setLineDash([]);
+
+    statusEl.style.display = "block";
+    if (hitHill) {
+      statusEl.style.background = "rgba(244,63,94,0.15)";
+      statusEl.style.borderColor = "#f43f5e";
+      statusEl.style.color = "#fecdd3";
+      statusEl.textContent = "⚠️ Увага: високий гребінь на траєкторії — виберіть нижчий заряд (крутіший кут)!";
+    } else {
+      statusEl.style.background = "rgba(34,197,94,0.12)";
+      statusEl.style.borderColor = "#22c55e";
+      statusEl.style.color = "#bbf7d0";
+      statusEl.textContent = "✓ Траєкторія чиста: міна безпечно перелітає всі перешкоди рельєфу.";
+    }
+  } else {
+    statusEl.style.display = "none";
+  }
+}
+
+// =========================================================================
+// 5. MAP RENDERING
+// =========================================================================
+function render() {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  ctx.clearRect(0, 0, w, h);
+
+  if (mapImg.complete && mapImg.naturalWidth > 0) {
+    const tl = worldToScreen(0, D.mapSize);
+    const br = worldToScreen(D.mapSize, 0);
+    ctx.drawImage(mapImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  }
+
+  // Grid
+  if (document.getElementById("chkGrid").checked) {
+    const step = state.zoom > 0.35 ? 200 : (state.zoom > 0.12 ? 500 : 1000);
+    const tlW = screenToWorld(0, 0), brW = screenToWorld(w, h);
+    const x0 = Math.max(0, Math.floor(tlW.x / step) * step);
+    const x1 = Math.min(D.mapSize, Math.ceil(brW.x / step) * step);
+    const z0 = Math.max(0, Math.floor(brW.z / step) * step);
+    const z1 = Math.min(D.mapSize, Math.ceil(tlW.z / step) * step);
+
+    ctx.font = "bold 11px Consolas, monospace";
+    for (let gx = x0; gx <= x1; gx += step) {
+      const p = worldToScreen(gx, 0);
+      const maj = (gx % 1000 === 0);
+      ctx.strokeStyle = maj ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.16)";
+      ctx.lineWidth = maj ? 1.2 : 0.7;
+      ctx.beginPath(); ctx.moveTo(p.x, 0); ctx.lineTo(p.x, h); ctx.stroke();
+      if (maj || state.zoom > 0.28) {
+        const lbl = String(gx / 100).padStart(2, "0");
+        ctx.fillStyle = "rgba(11,16,23,0.75)";
+        ctx.fillRect(p.x + 2, 48, 22, 15);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(lbl, p.x + 5, 59);
+      }
+    }
+    for (let gz = z0; gz <= z1; gz += step) {
+      const p = worldToScreen(0, gz);
+      const maj = (gz % 1000 === 0);
+      ctx.strokeStyle = maj ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.16)";
+      ctx.lineWidth = maj ? 1.2 : 0.7;
+      ctx.beginPath(); ctx.moveTo(0, p.y); ctx.lineTo(w, p.y); ctx.stroke();
+      if (maj || state.zoom > 0.28) {
+        const lbl = String(gz / 100).padStart(2, "0");
+        ctx.fillStyle = "rgba(11,16,23,0.75)";
+        ctx.fillRect(6, p.y + 2, 22, 15);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(lbl, 9, p.y + 13);
+      }
+    }
+  }
+
+  const mp = worldToScreen(state.mortar.x, state.mortar.z);
+  const tp = worldToScreen(state.target.x, state.target.z);
+
+  // Range Rings around Mortar
+  if (document.getElementById("chkRings").checked) {
+    const wpn = WEAPONS[state.weaponId];
+    const maxR = wpn.charges[wpn.charges.length - 1].maxR;
+    const rings = [800, 1500, maxR];
+    ctx.save();
+    for (const rad of rings) {
+      const rpx = rad * state.zoom;
+      ctx.beginPath();
+      ctx.arc(mp.x, mp.y, rpx, 0, Math.PI * 2);
+      ctx.strokeStyle = (rad === maxR) ? "rgba(244,63,94,0.65)" : "rgba(56,189,248,0.45)";
+      ctx.lineWidth = (rad === maxR) ? 1.8 : 1.1;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(11,16,23,0.8)";
+      ctx.fillRect(mp.x + 4, mp.y - rpx - 9, 44, 15);
+      ctx.fillStyle = (rad === maxR) ? "#fda4af" : "#7dd3fc";
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.fillText(rad + "м", mp.x + 7, mp.y - rpx + 2);
+    }
+    ctx.restore();
+  }
+
+  // Conflict Bases
+  if (document.getElementById("chkBases").checked) {
+    for (const b of D.bases) {
+      const p = worldToScreen(b.x, b.z);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, b.isHQ ? 7 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = b.isHQ ? "#3b82f6" : "#dc2626";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      const tw = ctx.measureText(b.name).width;
+      ctx.fillStyle = "rgba(11,16,23,0.82)";
+      ctx.fillRect(p.x + 9, p.y - 9, tw + 8, 17);
+      ctx.fillStyle = b.isHQ ? "#93c5fd" : "#ffffff";
+      ctx.fillText(b.name, p.x + 13, p.y + 3);
+    }
+  }
+
+  // Precomputed Mortar Positions for selected base
+  if (document.getElementById("chkPresets").checked) {
+    const selBase = document.getElementById("basePresetSelect").value;
+    const spots = D.mortarPositions[selBase] || [];
+    for (const m of spots) {
+      const p = worldToScreen(m.x, m.z);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fill();
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = "#000";
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.fillText("M" + m.id, p.x - 7, p.y + 3.5);
+    }
+  }
+
+  // Firing Line + Dispersion circle
+  const activeSol = state.solutions.find(x => x.sol && x.ch.ring === state.selectedRing);
+  if (activeSol) {
+    const dispPx = activeSol.ch.disp * state.zoom;
+    ctx.beginPath();
+    ctx.arc(tp.x, tp.y, Math.max(8, dispPx), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(244,63,94,0.22)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(244,63,94,0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(mp.x, mp.y);
+  ctx.lineTo(tp.x, tp.y);
+  ctx.strokeStyle = activeSol ? "#fbbf24" : "#f43f5e";
+  ctx.lineWidth = 2.6;
+  ctx.setLineDash([8, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Mortar Pin (Blue)
+  ctx.beginPath(); ctx.arc(mp.x, mp.y, 9, 0, Math.PI * 2);
+  ctx.fillStyle = "#0284c7"; ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 10px Segoe UI"; ctx.fillText("М", mp.x - 4.5, mp.y + 3.5);
+
+  // Target Crosshair (Red)
+  ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(tp.x, tp.y, 9, 0, Math.PI * 2);
+  ctx.moveTo(tp.x - 14, tp.y); ctx.lineTo(tp.x + 14, tp.y);
+  ctx.moveTo(tp.x, tp.y - 14); ctx.lineTo(tp.x, tp.y + 14);
+  ctx.stroke();
+}
+
+// =========================================================================
+// 6. POPULATE RECOMMENDED MORTAR POSITIONS
+// =========================================================================
+const baseSel = document.getElementById("basePresetSelect");
+Object.keys(D.mortarPositions).forEach(name => {
+  const opt = document.createElement("option");
+  opt.value = name; opt.textContent = "Ціль: " + name;
+  if (name === "Lumbermill") opt.selected = true;
+  baseSel.appendChild(opt);
+});
+
+function renderPresetList() {
+  const baseName = baseSel.value;
+  const list = document.getElementById("presetList");
+  list.innerHTML = "";
+  const tb = D.bases.find(b => b.name === baseName);
+  const spots = D.mortarPositions[baseName] || [];
+  spots.forEach(m => {
+    const div = document.createElement("div");
+    div.className = "preset-item";
+    div.innerHTML = `
+      <div class="preset-top">
+        <span style="color:#fbbf24;">M${m.id} • ${fmtGrid(m.x, m.z)}</span>
+        <span style="font-family:Consolas,monospace;">${m.dist} м • ${m.az}°</span>
+      </div>
+      <div class="preset-sub">${m.flank} • ${m.note}</div>
+      ${m.also.length ? `<div class="preset-sub" style="color:#7dd3fc;">Також дістає: ${m.also.join(", ")}</div>` : ""}
+    `;
+    div.onclick = () => {
+      state.mortar = { x: m.x, z: m.z };
+      if (tb) state.target = { x: tb.x, z: tb.z };
+      state.selectedRing = null;
+      recalculate();
+    };
+    list.appendChild(div);
+  });
+  render();
+}
+baseSel.onchange = renderPresetList;
+renderPresetList();
+</script>
+</body>
+</html>
