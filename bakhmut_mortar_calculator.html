@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Arma Reforger Mortar Calculator — CIE Bakhmut_Skini</title>
 <style>
   :root {
@@ -25,7 +25,7 @@
     overflow: hidden;
   }
   .app {
-    display: flex; width: 100vw; height: 100vh;
+    display: flex; width: 100%; height: 100vh; overflow: hidden;
   }
   /* Left Sidebar */
   .sidebar {
@@ -163,7 +163,7 @@
     flex: 1; position: relative; overflow: hidden; background: #0d131c;
     cursor: crosshair;
   }
-  #mapCanvas { width: 100%; height: 100%; display: block; }
+  #mapCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
   .hud-top {
     position: absolute; top: 12px; left: 12px; right: 12px;
     display: flex; justify-content: space-between; pointer-events: none;
@@ -221,12 +221,93 @@
     background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.35);
     color: #bae6fd; padding: 6px 8px; border-radius: 5px; font-size: 11px; margin-top: 8px; line-height: 1.35;
   }
+
+  /* Mobile UI elements (hidden on desktop) */
+  .mobile-drawer-handle { display: none; }
+  .mobile-bottom-bar { display: none; }
+  .mobile-backdrop { display: none; }
+
+  @media (max-width: 860px) {
+    .app { position: relative; width: 100%; height: 100dvh; overflow: hidden; }
+    .map-stage { width: 100%; height: 100%; }
+    .sidebar {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      width: 100%; min-width: 0; max-width: none;
+      height: 76dvh; max-height: 76dvh;
+      border-right: none; border-top: 2px solid var(--accent);
+      border-radius: 14px 14px 0 0;
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.65);
+      transform: translateY(102%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      -webkit-overflow-scrolling: touch;
+    }
+    .sidebar.open { transform: translateY(0); }
+    .mobile-backdrop {
+      display: block; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.45); z-index: 40;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .mobile-backdrop.open { opacity: 1; pointer-events: auto; }
+    .mobile-drawer-handle {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; background: #0e1520;
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5;
+    }
+    .mobile-drawer-handle .grip {
+      width: 42px; height: 4px; border-radius: 3px; background: #475569; margin: 0 auto;
+    }
+    .hud-top {
+      top: 8px; left: 8px; right: 8px; gap: 6px; flex-wrap: wrap;
+    }
+    .hud-pill {
+      padding: 4px 7px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; max-width: 100%;
+    }
+    .hud-pill label { font-size: 10.5px; }
+    .hud-bottom { display: none; }
+    .zoom-controls {
+      position: absolute; bottom: 102px; right: 10px; gap: 6px; z-index: 25;
+    }
+    .zbtn {
+      width: 40px; height: 40px; font-size: 19px; border-radius: 9px;
+    }
+    .mobile-bottom-bar {
+      display: flex; flex-direction: column; gap: 6px;
+      position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30;
+      background: rgba(11, 16, 23, 0.94); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 7px 8px; box-shadow: 0 4px 18px rgba(0,0,0,0.55);
+      max-width: calc(100% - 16px);
+    }
+    .mob-sol-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: Consolas, monospace; font-size: 12px; font-weight: 700;
+    }
+    .mob-btn-row {
+      display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 5px;
+    }
+    .mob-btn {
+      padding: 8px 4px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--panel2); color: var(--text); font-size: 11.5px; font-weight: 700;
+      text-align: center; cursor: pointer; min-width: 0; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .mob-btn.active-blue { background: rgba(56,189,248,0.22); border-color: var(--blue); color: #bae6fd; }
+    .mob-btn.active-red { background: rgba(244,63,94,0.22); border-color: var(--red); color: #fecdd3; }
+    .mob-btn.open-sheet { background: rgba(245,158,11,0.20); border-color: var(--accent); color: #fde68a; }
+  }
 </style>
 </head>
 <body>
 <div class="app">
-  <!-- LEFT SIDEBAR -->
-  <aside class="sidebar">
+  <div id="mobileBackdrop" class="mobile-backdrop" onclick="toggleMobileDrawer(false)"></div>
+  <!-- LEFT SIDEBAR (Desktop) / BOTTOM SHEET (Mobile) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="mobile-drawer-handle" onclick="toggleMobileDrawer(false)">
+      <span style="font-size:11.5px; color:var(--muted); font-weight:700;">Калькулятор і позиції</span>
+      <div class="grip"></div>
+      <span style="font-size:12px; color:#fcd34d; font-weight:700;">▼ Сховати</span>
+    </div>
     <div class="brand">
       <h1>Arma Reforger Tactical Map</h1>
       <div class="sub">CIE Bakhmut_Skini Conflict • Міномет + Снайпер + 3D висоти</div>
@@ -404,6 +485,18 @@
       <button class="zbtn" onclick="zoomBy(1.35)">+</button>
       <button class="zbtn" onclick="zoomBy(1/1.35)">−</button>
       <button class="zbtn" style="font-size:13px;" onclick="centerOnCombat()">⌖</button>
+    </div>
+    <!-- Mobile Quick Bar (Tap Mode + Live Aiming Numbers + Open Sheet) -->
+    <div class="mobile-bottom-bar" id="mobileBottomBar">
+      <div class="mob-sol-row" id="mobSolRow">
+        <span id="mobSolPrimary" style="color:#fcd34d;">Аз — • Кут —</span>
+        <span id="mobSolDist" style="color:#7dd3fc;">— м</span>
+      </div>
+      <div class="mob-btn-row">
+        <button id="mobModeMortar" class="mob-btn" onclick="setMode('mortar')">🔵 Міномет</button>
+        <button id="mobModeTarget" class="mob-btn active-red" onclick="setMode('target')">🎯 Ціль</button>
+        <button class="mob-btn open-sheet" onclick="toggleMobileDrawer(true)">▲ Параметри</button>
+      </div>
     </div>
   </main>
 </div>
@@ -777,28 +870,20 @@ window.addEventListener("mousemove", e => {
   }
 });
 
-window.addEventListener("mouseup", e => {
-  if (!state.dragging) return;
-  const wasMoved = state.dragMoved;
-  const btn = state.dragBtn;
-  state.dragging = false;
-  if (wasMoved || btn !== 0) return;
-
+function handleMapTap(sx, sy, isShift) {
   const r = canvas.getBoundingClientRect();
-  const sx = e.clientX - r.left, sy = e.clientY - r.top;
   if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return;
   const wp = screenToWorld(sx, sy);
   if (wp.x < 0 || wp.x > D.mapSize || wp.z < 0 || wp.z > D.mapSize) return;
 
-  // SNIPER MODE CLICK HANDLING
+  // SNIPER MODE CLICK / TAP HANDLING
   if (state.appMode === "sniper") {
-    // 1. Check click on visible sniper positions S1..S4
     const basesToCheck = state.sniperBase === "ALL" ? Object.keys(SNIPER_POSITIONS) : [state.sniperBase];
     for (const bName of basesToCheck) {
       const list = SNIPER_POSITIONS[bName] || [];
       for (let i = 0; i < list.length; i++) {
         const sp = worldToScreen(list[i].x, list[i].z);
-        if (Math.hypot(sp.x - sx, sp.y - sy) < 15) {
+        if (Math.hypot(sp.x - sx, sp.y - sy) < 20) {
           state.sniperBase = bName;
           document.getElementById("sniperBaseSelect").value = bName;
           state.sniperSpotIdx = i;
@@ -808,11 +893,10 @@ window.addEventListener("mouseup", e => {
         }
       }
     }
-    // 2. Check click on any Conflict base to switch sniper view to that base
     for (const b of D.bases) {
       if (b.isHQ) continue;
       const sp = worldToScreen(b.x, b.z);
-      if (Math.hypot(sp.x - sx, sp.y - sy) < 16) {
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 22) {
         selectSniperBase(b.name, true);
         return;
       }
@@ -820,25 +904,25 @@ window.addEventListener("mouseup", e => {
     return;
   }
 
-  // Snap to clicked Conflict base if within 14px
+  // Snap to clicked/tapped Conflict base
   if (document.getElementById("chkBases").checked) {
     for (const b of D.bases) {
       const sp = worldToScreen(b.x, b.z);
-      if (Math.hypot(sp.x - sx, sp.y - sy) < 14) {
-        if (e.shiftKey || state.mode === "mortar") state.mortar = { x: b.x, z: b.z };
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 18) {
+        if (isShift || state.mode === "mortar") state.mortar = { x: b.x, z: b.z };
         else state.target = { x: b.x, z: b.z };
         recalculate();
         return;
       }
     }
   }
-  // Snap to recommended mortar spot if clicked
+  // Snap to recommended mortar spot
   if (document.getElementById("chkPresets").checked) {
     const selBase = document.getElementById("basePresetSelect").value;
     const spots = D.mortarPositions[selBase] || [];
     for (const m of spots) {
       const sp = worldToScreen(m.x, m.z);
-      if (Math.hypot(sp.x - sx, sp.y - sy) < 13) {
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 18) {
         state.mortar = { x: m.x, z: m.z };
         const tb = D.bases.find(b => b.name === selBase);
         if (tb) state.target = { x: tb.x, z: tb.z };
@@ -848,10 +932,132 @@ window.addEventListener("mouseup", e => {
     }
   }
 
-  if (e.shiftKey || state.mode === "mortar") state.mortar = wp;
+  if (isShift || state.mode === "mortar") state.mortar = wp;
   else state.target = wp;
   recalculate();
+}
+
+window.addEventListener("mouseup", e => {
+  if (!state.dragging) return;
+  const wasMoved = state.dragMoved;
+  const btn = state.dragBtn;
+  state.dragging = false;
+  if (wasMoved || btn !== 0) return;
+
+  const r = canvas.getBoundingClientRect();
+  handleMapTap(e.clientX - r.left, e.clientY - r.top, e.shiftKey);
 });
+
+// =========================================================================
+// MOBILE TOUCH CONTROLS (1-finger pan, 2-finger pinch-zoom + pan, 1-finger tap)
+// =========================================================================
+let touchState = {
+  active: false, isPinch: false, moved: false,
+  startX: 0, startY: 0, lastX: 0, lastY: 0, startTime: 0,
+  pinchDist: 0, pinchMidX: 0, pinchMidY: 0
+};
+
+canvas.addEventListener("touchstart", e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+    touchState.active = true;
+    touchState.isPinch = false;
+    touchState.moved = false;
+    touchState.startX = touchState.lastX = t.clientX - r.left;
+    touchState.startY = touchState.lastY = t.clientY - r.top;
+    touchState.startTime = Date.now();
+  } else if (e.touches.length >= 2) {
+    const t0 = e.touches[0], t1 = e.touches[1];
+    touchState.active = true;
+    touchState.isPinch = true;
+    touchState.moved = true;
+    touchState.pinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+    touchState.pinchMidX = (t0.clientX + t1.clientX) * 0.5 - r.left;
+    touchState.pinchMidY = (t0.clientY + t1.clientY) * 0.5 - r.top;
+  }
+}, { passive: false });
+
+canvas.addEventListener("touchmove", e => {
+  if (!touchState.active) return;
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  if (e.touches.length === 1 && !touchState.isPinch) {
+    const t = e.touches[0];
+    const sx = t.clientX - r.left, sy = t.clientY - r.top;
+    const dx = sx - touchState.lastX, dy = sy - touchState.lastY;
+    if (Math.hypot(sx - touchState.startX, sy - touchState.startY) > 8) touchState.moved = true;
+    if (touchState.moved) {
+      state.camX -= dx / state.zoom;
+      state.camZ += dy / state.zoom;
+      render();
+    }
+    touchState.lastX = sx;
+    touchState.lastY = sy;
+  } else if (e.touches.length >= 2) {
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+    const midX = (t0.clientX + t1.clientX) * 0.5 - r.left;
+    const midY = (t0.clientY + t1.clientY) * 0.5 - r.top;
+
+    // Pan with midpoint delta
+    const pdx = midX - touchState.pinchMidX;
+    const pdy = midY - touchState.pinchMidY;
+    state.camX -= pdx / state.zoom;
+    state.camZ += pdy / state.zoom;
+
+    // Pinch zoom centered on midpoint
+    const factor = dist / touchState.pinchDist;
+    if (factor > 0.5 && factor < 2.0) {
+      const before = screenToWorld(midX, midY);
+      state.zoom = Math.max(0.05, Math.min(5.0, state.zoom * factor));
+      const after = screenToWorld(midX, midY);
+      state.camX += (before.x - after.x);
+      state.camZ += (before.z - after.z);
+    }
+
+    touchState.pinchDist = dist;
+    touchState.pinchMidX = midX;
+    touchState.pinchMidY = midY;
+    touchState.isPinch = true;
+    touchState.moved = true;
+    render();
+  }
+}, { passive: false });
+
+canvas.addEventListener("touchend", e => {
+  if (!touchState.active) return;
+  const r = canvas.getBoundingClientRect();
+  if (e.touches.length === 0) {
+    const dt = Date.now() - touchState.startTime;
+    if (!touchState.moved && !touchState.isPinch && dt < 450) {
+      handleMapTap(touchState.startX, touchState.startY, false);
+    }
+    touchState.active = false;
+    touchState.isPinch = false;
+  } else if (e.touches.length === 1) {
+    // Transition cleanly from 2-finger pinch back to 1-finger pan without jump
+    const t = e.touches[0];
+    touchState.isPinch = false;
+    touchState.moved = true;
+    touchState.lastX = t.clientX - r.left;
+    touchState.lastY = t.clientY - r.top;
+  }
+}, { passive: false });
+
+canvas.addEventListener("touchcancel", () => {
+  touchState.active = false;
+  touchState.isPinch = false;
+});
+
+function toggleMobileDrawer(open) {
+  const sb = document.getElementById("sidebar");
+  const bd = document.getElementById("mobileBackdrop");
+  const isOpen = (open !== undefined) ? open : !sb.classList.contains("open");
+  sb.classList.toggle("open", isOpen);
+  bd.classList.toggle("open", isOpen);
+}
 
 // Mode buttons & weapon select
 document.getElementById("modeMortar").onclick = () => setMode("mortar");
@@ -860,6 +1066,12 @@ function setMode(m) {
   state.mode = m;
   document.getElementById("modeMortar").className = "btn" + (m === "mortar" ? " active-blue" : "");
   document.getElementById("modeTarget").className = "btn" + (m === "target" ? " active-red" : "");
+  const mm = document.getElementById("mobModeMortar");
+  const mt = document.getElementById("mobModeTarget");
+  if (mm && mt) {
+    mm.className = "mob-btn" + (m === "mortar" ? " active-blue" : "");
+    mt.className = "mob-btn" + (m === "target" ? " active-red" : "");
+  }
 }
 setMode("target");
 
@@ -1007,6 +1219,22 @@ function recalculate() {
   }
 
   drawProfile(active ? active.sol : null, dist, mElev, tElev);
+
+  // Update mobile live HUD bar
+  if (state.appMode === "mortar") {
+    const mp = document.getElementById("mobSolPrimary");
+    const md = document.getElementById("mobSolDist");
+    if (mp && md) {
+      if (active) {
+        mp.style.color = "#fcd34d";
+        mp.textContent = `Аз: ${Math.round(azMils)} • Кут: ${Math.round(active.sol.elevMils)} (${active.ch.label})`;
+      } else {
+        mp.style.color = "#fda4af";
+        mp.textContent = `Аз: ${Math.round(azMils)} • Поза діапазоном`;
+      }
+      md.textContent = `${Math.round(dist)} м`;
+    }
+  }
   render();
 }
 
@@ -1700,6 +1928,13 @@ function renderSniperUI() {
     badge.className = "sniper-badge " + active.los;
     badge.textContent = active.los === "green" ? "Чистий 3D-коридор" : "Через просвіти / підходи";
     drawSniperProfile(active, base);
+    const mp = document.getElementById("mobSolPrimary");
+    const md = document.getElementById("mobSolDist");
+    if (mp && md && state.appMode === "sniper") {
+      mp.style.color = active.los === "green" ? "#86efac" : "#fcd34d";
+      mp.textContent = `S${active.id} (${bName}): ${fmtGrid(active.x, active.z)} • ${active.az}°`;
+      md.textContent = `${active.dist} м (+${active.dh.toFixed(1)} м)`;
+    }
   }
 
   spots.forEach((s, idx) => {
