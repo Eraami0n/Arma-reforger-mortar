@@ -412,11 +412,11 @@ const WEAPONS = {
     minElevMils: 750,  // 45 deg
     maxElevMils: 1460, // 87.6 deg
     charges: [
-      { ring: 0, label: "Заряд 0", v0: 71.8,  drag: 0.00018, minR: 50,  maxR: 500,  disp: 13 },
-      { ring: 1, label: "Заряд 1", v0: 95.8,  drag: 0.00018, minR: 100, maxR: 850,  disp: 21 },
-      { ring: 2, label: "Заряд 2", v0: 121.8, drag: 0.00017, minR: 200, maxR: 1400, disp: 33 },
-      { ring: 3, label: "Заряд 3", v0: 143.2, drag: 0.00016, minR: 300, maxR: 1850, disp: 44 },
-      { ring: 4, label: "Заряд 4", v0: 161.5, drag: 0.00015, minR: 400, maxR: 2300, disp: 56 }
+      { ring: 0, label: "Заряд 0", v0: 72.60,  drag: 0.00018, minR: 50,  maxR: 500,  disp: 13 },
+      { ring: 1, label: "Заряд 1", v0: 97.16,  drag: 0.00018, minR: 100, maxR: 850,  disp: 21 },
+      { ring: 2, label: "Заряд 2", v0: 129.32, drag: 0.00017, minR: 200, maxR: 1400, disp: 33 },
+      { ring: 3, label: "Заряд 3", v0: 152.52, drag: 0.00016, minR: 300, maxR: 1850, disp: 44 },
+      { ring: 4, label: "Заряд 4", v0: 173.88, drag: 0.00015, minR: 400, maxR: 2300, disp: 56 }
     ]
   },
   "M252": {
@@ -425,11 +425,11 @@ const WEAPONS = {
     minElevMils: 800,  // 45 deg
     maxElevMils: 1555, // 87.5 deg
     charges: [
-      { ring: 0, label: "Кільце 0", v0: 72.0,  drag: 0.00017, minR: 50,  maxR: 500,  disp: 12 },
-      { ring: 1, label: "Кільце 1", v0: 104.5, drag: 0.00016, minR: 100, maxR: 1020, disp: 20 },
-      { ring: 2, label: "Кільце 2", v0: 133.5, drag: 0.00015, minR: 200, maxR: 1650, disp: 32 },
-      { ring: 3, label: "Кільце 3", v0: 158.0, drag: 0.00014, minR: 300, maxR: 2300, disp: 45 },
-      { ring: 4, label: "Кільце 4", v0: 179.5, drag: 0.00013, minR: 400, maxR: 2900, disp: 58 }
+      { ring: 0, label: "Кільце 0", v0: 72.46,  drag: 0.00017, minR: 50,  maxR: 500,  disp: 12 },
+      { ring: 1, label: "Кільце 1", v0: 106.90, drag: 0.00016, minR: 100, maxR: 1020, disp: 20 },
+      { ring: 2, label: "Кільце 2", v0: 140.97, drag: 0.00015, minR: 200, maxR: 1650, disp: 32 },
+      { ring: 3, label: "Кільце 3", v0: 172.06, drag: 0.00014, minR: 300, maxR: 2300, disp: 45 },
+      { ring: 4, label: "Кільце 4", v0: 198.15, drag: 0.00013, minR: 400, maxR: 2900, disp: 58 }
     ]
   },
   "M120": {
@@ -438,10 +438,10 @@ const WEAPONS = {
     minElevMils: 750,
     maxElevMils: 1450,
     charges: [
-      { ring: 1, label: "Заряд 1", v0: 112.0, drag: 0.00012, minR: 250, maxR: 1200, disp: 24 },
-      { ring: 2, label: "Заряд 2", v0: 142.0, drag: 0.00011, minR: 400, maxR: 1900, disp: 38 },
-      { ring: 3, label: "Заряд 3", v0: 167.0, drag: 0.00010, minR: 600, maxR: 2550, disp: 50 },
-      { ring: 4, label: "Заряд 4", v0: 186.0, drag: 0.00010, minR: 800, maxR: 3100, disp: 62 }
+      { ring: 1, label: "Заряд 1", v0: 115.01, drag: 0.00012, minR: 250, maxR: 1200, disp: 24 },
+      { ring: 2, label: "Заряд 2", v0: 148.77, drag: 0.00011, minR: 400, maxR: 1900, disp: 38 },
+      { ring: 3, label: "Заряд 3", v0: 175.83, drag: 0.00010, minR: 600, maxR: 2550, disp: 50 },
+      { ring: 4, label: "Заряд 4", v0: 198.68, drag: 0.00010, minR: 800, maxR: 3100, disp: 62 }
     ]
   }
 };
@@ -892,10 +892,13 @@ function recalculate() {
   const warnEl = document.getElementById("rangeWarn");
   if (!active) {
     warnEl.style.display = "block";
-    const maxR = wpn.charges[wpn.charges.length - 1].maxR;
-    warnEl.textContent = dist > maxR
-      ? `⚠️ Поза межами дальності ${wpn.name} (макс. ${maxR} м, зараз ${Math.round(dist)} м). Оберіть M252 або 120мм.`
-      : `⚠️ Занадто близько для ${wpn.name} (${Math.round(dist)} м).`;
+    const minR = wpn.charges[0].minR;
+    const maxCh = wpn.charges[wpn.charges.length - 1];
+    const minAng = (wpn.minElevMils / wpn.milsCircle) * Math.PI * 2;
+    const effMaxR = Math.round(simulateShot(maxCh.v0, maxCh.drag, minAng, dh).range);
+    warnEl.textContent = dist < minR
+      ? `⚠️ Занадто близько для ${wpn.name} (${Math.round(dist)} м, мін. ${minR} м).`
+      : `⚠️ Поза межами дальності ${wpn.name} (макс. ~${effMaxR} м при Δh ${dh >= 0 ? "+" : ""}${dh.toFixed(0)} м, зараз ${Math.round(dist)} м).`;
     document.getElementById("outElevMils").textContent = "—";
     document.getElementById("outChargeName").textContent = "Поза діапазоном";
     document.getElementById("outTof").textContent = "— с";
