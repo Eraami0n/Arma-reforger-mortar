@@ -245,8 +245,18 @@
       <select id="weaponSelect" style="margin-bottom:8px;">
         <option value="2B14">2B14 Поднос (82мм • 6000 тис. • RU/UA • до 2300 м)</option>
         <option value="M252">M252 (81мм • 6400 NATO mils • US/UA • до 2900 м)</option>
-        <option value="M120">120мм / Мод-міномет (6000 тис. • до 3000 м)</option>
+        <option value="M777">M777A2 Гаубиця (155мм • 6400 NATO mils • CIE • до 23.7 км)</option>
+        <option value="M120">120мм / Мод-міномет (6000 тис. • до 3100 м)</option>
       </select>
+      <div id="arcControls" style="display:none; margin-bottom:8px;">
+        <div class="btn-row">
+          <button id="arcHighBtn" class="btn active-blue" onclick="setArcMode('high')">🌈 Навісна (45°–71.5°)</button>
+          <button id="arcLowBtn" class="btn" onclick="setArcMode('low')">📐 Настильна (1°–45°)</button>
+        </div>
+        <div style="font-size:10.5px; color:#93c5fd; margin-top:4px; line-height:1.3;">
+          M777A2 (CIE M107 HE): кут 0°–71.5° (0–1271 mils) • гориз. наведення без розвороту ±14° (±249 mils). На навісній є мін. дальність (від 2390 м).
+        </div>
+      </div>
       <div class="btn-row">
         <button id="modeMortar" class="btn active-blue">🔵 Поставити міномет</button>
         <button id="modeTarget" class="btn">🎯 Поставити ціль</button>
@@ -432,6 +442,22 @@ const WEAPONS = {
       { ring: 4, label: "Кільце 4", v0: 198.15, drag: 0.00013, minR: 400, maxR: 2900, disp: 58 }
     ]
   },
+  "M777": {
+    name: "M777A2 (155мм Гаубиця)",
+    milsCircle: 6400,
+    minElevMils: 18,   // ~1 deg (Low-angle min)
+    peakElevMils: 782, // ~44 deg (Max-range crossover)
+    maxElevMils: 1271, // 71.5 deg mechanical limit on CIE Howitzer_M777A2
+    supportsLowArc: true,
+    charges: [
+      { ring: 1, label: "Заряд 1", v0: 214.0, drag: 0.0000473, minLow: 300,  minHigh: 2390, minR: 300,  maxR: 4002,  disp: 50 },
+      { ring: 2, label: "Заряд 2", v0: 385.2, drag: 0.0000467, minLow: 1020, minHigh: 5930, minR: 1020, maxR: 10067, disp: 53 },
+      { ring: 3, label: "Заряд 3", v0: 513.6, drag: 0.0000464, minLow: 1775, minHigh: 8470, minR: 1775, maxR: 14565, disp: 59 },
+      { ring: 4, label: "Заряд 4", v0: 642.0, drag: 0.0000460, minLow: 2695, minHigh: 10705, minR: 2695, maxR: 18640, disp: 61 },
+      { ring: 5, label: "Заряд 5", v0: 738.3, drag: 0.0000457, minLow: 3475, minHigh: 12180, minR: 3475, maxR: 21395, disp: 63 },
+      { ring: 6, label: "Заряд 6", v0: 826.0, drag: 0.0000455, minLow: 4250, minHigh: 13390, minR: 4250, maxR: 23692, disp: 65 }
+    ]
+  },
   "M120": {
     name: "120мм / Мод-міномет",
     milsCircle: 6000,
@@ -454,7 +480,7 @@ function simulateShot(v0, drag, angleRad, targetDh) {
   const dt = 0.04;
   let t = 0, maxY = 0;
   let prevX = 0, prevY = 0, prevT = 0;
-  for (let i = 0; i < 2500; i++) {
+  for (let i = 0; i < 4500; i++) {
     prevX = x; prevY = y; prevT = t;
     const speed = Math.hypot(vx, vy);
     const ax = -drag * speed * vx;
@@ -479,38 +505,51 @@ function simulateShot(v0, drag, angleRad, targetDh) {
         reached: true
       };
     }
-    if (y < targetDh - 250) break;
+    if (y < targetDh - 300) break;
   }
   return { range: x, tof: t, apogee: maxY, reached: false };
 }
 
-// Binary search high-angle elevation (45..88 deg) for exact range & altitude difference
-function solveCharge(weapon, ch, targetDist, dh) {
-  // Check max range near 45 deg
+// Binary search elevation for exact range & altitude difference (supports both High & Low arcs)
+function solveCharge(weapon, ch, targetDist, dh, arcMode) {
+  const useLow = Boolean(weapon.supportsLowArc && arcMode === "low");
+  const peakMils = weapon.peakElevMils || weapon.minElevMils;
+  const peakAng = (peakMils / weapon.milsCircle) * Math.PI * 2;
   const minAng = (weapon.minElevMils / weapon.milsCircle) * Math.PI * 2;
   const maxAng = (weapon.maxElevMils / weapon.milsCircle) * Math.PI * 2;
-  const maxShot = simulateShot(ch.v0, ch.drag, minAng, dh);
-  if (!maxShot.reached || targetDist > maxShot.range || targetDist > ch.maxR + 40) return null;
-  const minShot = simulateShot(ch.v0, ch.drag, maxAng, dh);
-  if (targetDist < Math.max(ch.minR, minShot.range)) return null;
 
-  let lo = minAng, hi = maxAng;
+  const maxShot = simulateShot(ch.v0, ch.drag, peakAng, dh);
+  if (!maxShot.reached || targetDist > maxShot.range || targetDist > ch.maxR + 120) return null;
+
+  let lo, hi;
+  if (useLow) {
+    lo = minAng; hi = peakAng;
+    const lowMinShot = simulateShot(ch.v0, ch.drag, lo, dh);
+    const effMin = Math.max(ch.minLow || ch.minR, lowMinShot.reached ? lowMinShot.range : 0);
+    if (targetDist < effMin) return null;
+  } else {
+    lo = peakAng; hi = maxAng;
+    const highMinShot = simulateShot(ch.v0, ch.drag, hi, dh);
+    if (!highMinShot.reached || targetDist < Math.max(ch.minHigh || ch.minR, highMinShot.range)) return null;
+  }
+
   let best = null;
-  for (let iter = 0; iter < 26; iter++) {
+  for (let iter = 0; iter < 28; iter++) {
     const mid = (lo + hi) * 0.5;
     const s = simulateShot(ch.v0, ch.drag, mid, dh);
-    if (!s.reached || s.range < targetDist) {
-      hi = mid; // lower angle = longer range on high arc
+    if (useLow) {
+      if (!s.reached || s.range < targetDist) lo = mid;
+      else { hi = mid; best = { angleRad: mid, ...s }; }
     } else {
-      lo = mid;
-      best = { angleRad: mid, ...s };
+      if (!s.reached || s.range < targetDist) hi = mid;
+      else { lo = mid; best = { angleRad: mid, ...s }; }
     }
   }
   if (!best) return null;
   const elevMils = (best.angleRad / (Math.PI * 2)) * weapon.milsCircle;
 
   // Compute dElev / 100m altitude sensitivity
-  const sPlus = solveAngleOnly(ch, targetDist, dh + 50, minAng, maxAng);
+  const sPlus = solveAngleOnly(ch, targetDist, dh + 50, useLow ? minAng : peakAng, useLow ? peakAng : maxAng, useLow);
   const dElev100 = sPlus ? ((sPlus - best.angleRad) / (Math.PI * 2) * weapon.milsCircle) * 2 : 0;
 
   return {
@@ -523,14 +562,16 @@ function solveCharge(weapon, ch, targetDist, dh) {
   };
 }
 
-function solveAngleOnly(ch, targetDist, dh, minAng, maxAng) {
-  const maxShot = simulateShot(ch.v0, ch.drag, minAng, dh);
-  if (!maxShot.reached || targetDist > maxShot.range) return null;
-  let lo = minAng, hi = maxAng;
-  for (let i = 0; i < 20; i++) {
+function solveAngleOnly(ch, targetDist, dh, loAng, hiAng, useLow) {
+  let lo = loAng, hi = hiAng;
+  for (let i = 0; i < 22; i++) {
     const mid = (lo + hi) * 0.5;
     const s = simulateShot(ch.v0, ch.drag, mid, dh);
-    if (!s.reached || s.range < targetDist) hi = mid; else lo = mid;
+    if (useLow) {
+      if (!s.reached || s.range < targetDist) lo = mid; else hi = mid;
+    } else {
+      if (!s.reached || s.range < targetDist) hi = mid; else lo = mid;
+    }
   }
   return (lo + hi) * 0.5;
 }
@@ -621,6 +662,7 @@ let state = {
   sniperBase: "Warehouse", // base name or "ALL"
   sniperSpotIdx: 0,
   weaponId: "2B14",
+  arcMode: "high", // "high" | "low" (for M777A2)
   mode: "target", // "mortar" | "target"
   mortar: { x: 7510, z: 7150 },
   target: { x: 8646.6, z: 7858.9 }, // Lumbermill default
@@ -639,6 +681,14 @@ mapImg.onload = () => {
     if (qp.has("base")) state.sniperBase = qp.get("base");
     setAppMode("sniper", true);
   }
+  if (qp.has("weapon") && WEAPONS[qp.get("weapon")]) {
+    state.weaponId = qp.get("weapon");
+    document.getElementById("weaponSelect").value = state.weaponId;
+    document.getElementById("arcControls").style.display = WEAPONS[state.weaponId].supportsLowArc ? "block" : "none";
+  }
+  if (qp.get("arc") === "low") setArcMode("low");
+  if (qp.has("mx") && qp.has("mz")) state.mortar = { x: +qp.get("mx"), z: +qp.get("mz") };
+  if (qp.has("tx") && qp.has("tz")) state.target = { x: +qp.get("tx"), z: +qp.get("tz") };
   if (qp.has("x") && qp.has("z")) { state.camX = +qp.get("x"); state.camZ = +qp.get("z"); }
   if (qp.has("zoom")) state.zoom = Math.max(0.05, Math.min(5.0, +qp.get("zoom")));
   recalculate();
@@ -816,8 +866,18 @@ setMode("target");
 document.getElementById("weaponSelect").onchange = e => {
   state.weaponId = e.target.value;
   state.selectedRing = null;
+  const wpn = WEAPONS[state.weaponId];
+  document.getElementById("arcControls").style.display = wpn.supportsLowArc ? "block" : "none";
   recalculate();
 };
+
+function setArcMode(arc) {
+  state.arcMode = arc;
+  state.selectedRing = null;
+  document.getElementById("arcHighBtn").className = "btn" + (arc === "high" ? " active-blue" : "");
+  document.getElementById("arcLowBtn").className = "btn" + (arc === "low" ? " active-blue" : "");
+  recalculate();
+}
 
 ["chkGrid","chkBases","chkPresets","chkRings"].forEach(id => {
   document.getElementById(id).onchange = () => render();
@@ -878,7 +938,7 @@ function recalculate() {
   document.getElementById("outDh").textContent = (dh >= 0 ? "+" : "") + dh.toFixed(1) + " м";
 
   // Solve all charges
-  const sols = wpn.charges.map(ch => ({ ch, sol: solveCharge(wpn, ch, dist, dh) }));
+  const sols = wpn.charges.map(ch => ({ ch, sol: solveCharge(wpn, ch, dist, dh, state.arcMode) }));
   state.solutions = sols;
   const valid = sols.filter(x => x.sol !== null);
 
@@ -892,13 +952,21 @@ function recalculate() {
   const warnEl = document.getElementById("rangeWarn");
   if (!active) {
     warnEl.style.display = "block";
-    const minR = wpn.charges[0].minR;
+    const useLow = Boolean(wpn.supportsLowArc && state.arcMode === "low");
+    const minR = useLow ? (wpn.charges[0].minLow || wpn.charges[0].minR) : (wpn.charges[0].minHigh || wpn.charges[0].minR);
     const maxCh = wpn.charges[wpn.charges.length - 1];
-    const minAng = (wpn.minElevMils / wpn.milsCircle) * Math.PI * 2;
-    const effMaxR = Math.round(simulateShot(maxCh.v0, maxCh.drag, minAng, dh).range);
-    warnEl.textContent = dist < minR
-      ? `⚠️ Занадто близько для ${wpn.name} (${Math.round(dist)} м, мін. ${minR} м).`
-      : `⚠️ Поза межами дальності ${wpn.name} (макс. ~${effMaxR} м при Δh ${dh >= 0 ? "+" : ""}${dh.toFixed(0)} м, зараз ${Math.round(dist)} м).`;
+    const peakMils = wpn.peakElevMils || wpn.minElevMils;
+    const peakAng = (peakMils / wpn.milsCircle) * Math.PI * 2;
+    const effMaxR = Math.round(simulateShot(maxCh.v0, maxCh.drag, peakAng, dh).range);
+    if (wpn.supportsLowArc && state.arcMode === "high" && dist < effMaxR) {
+      warnEl.textContent = dist < minR
+        ? `⚠️ Мертва зона навісної стрільби M777A2 (${Math.round(dist)} м < мін. ${minR} м при макс. куті 71.5°). Перемкніть на «Настильна (1°–45°)»!`
+        : `⚠️ Мертва зона між зарядами на навісній траєкторії (${Math.round(dist)} м). Перемкніть на «Настильна (1°–45°)» або змініть позицію!`;
+    } else {
+      warnEl.textContent = dist < minR
+        ? `⚠️ Занадто близько для ${wpn.name} (${Math.round(dist)} м, мін. ${minR} м).`
+        : `⚠️ Поза межами дальності ${wpn.name} (макс. ~${effMaxR} м при Δh ${dh >= 0 ? "+" : ""}${dh.toFixed(0)} м, зараз ${Math.round(dist)} м).`;
+    }
     document.getElementById("outElevMils").textContent = "—";
     document.getElementById("outChargeName").textContent = "Поза діапазоном";
     document.getElementById("outTof").textContent = "— с";
@@ -909,7 +977,7 @@ function recalculate() {
     warnEl.style.display = "none";
     const s = active.sol;
     document.getElementById("outElevMils").textContent = Math.round(s.elevMils);
-    document.getElementById("outChargeName").textContent = active.ch.label;
+    document.getElementById("outChargeName").textContent = active.ch.label + (wpn.supportsLowArc ? (state.arcMode === "low" ? " (Наст.)" : " (Навіс.)") : "");
     document.getElementById("outTof").textContent = s.tof.toFixed(1) + " с";
     document.getElementById("outApogee").textContent = "+" + Math.round(s.apogee) + " м";
     document.getElementById("outDElev").textContent = (s.dElev100 >= 0 ? "+" : "") + Math.round(s.dElev100);
@@ -919,13 +987,15 @@ function recalculate() {
   // Render Charge Table
   const tbody = document.getElementById("chargeTableBody");
   tbody.innerHTML = "";
+  const isLow = Boolean(wpn.supportsLowArc && state.arcMode === "low");
   for (const item of sols) {
     const tr = document.createElement("tr");
     if (!item.sol) tr.className = "oor";
     else if (active && item.ch.ring === active.ch.ring) tr.className = "sel";
+    const rMin = wpn.supportsLowArc ? (isLow ? item.ch.minLow : item.ch.minHigh) : item.ch.minR;
     tr.innerHTML = `
       <td>${item.ch.label}</td>
-      <td>${item.ch.minR}–${item.ch.maxR}м</td>
+      <td>${rMin}–${item.ch.maxR}м</td>
       <td>${item.sol ? Math.round(item.sol.elevMils) : "—"}</td>
       <td>${item.sol ? item.sol.tof.toFixed(1) + "с" : "—"}</td>
       <td>±${item.ch.disp}м</td>
@@ -1197,22 +1267,26 @@ function render() {
     ctx.save();
     if (state.appMode === "mortar") {
       const wpn = WEAPONS[state.weaponId];
-      const maxR = wpn.charges[wpn.charges.length - 1].maxR;
-      const rings = [800, 1500, maxR];
+      const rings = wpn.supportsLowArc
+        ? (state.arcMode === "high" ? [2390, 4002, 5930, 10067] : [300, 4002, 10067])
+        : [800, 1500, wpn.charges[wpn.charges.length - 1].maxR];
+      const maxR = rings[rings.length - 1];
       for (const rad of rings) {
         const rpx = rad * state.zoom;
         ctx.beginPath();
         ctx.arc(mp.x, mp.y, rpx, 0, Math.PI * 2);
-        ctx.strokeStyle = (rad === maxR) ? "rgba(244,63,94,0.65)" : "rgba(56,189,248,0.45)";
-        ctx.lineWidth = (rad === maxR) ? 1.8 : 1.1;
+        const isMinHow = wpn.supportsLowArc && (rad === 2390 || rad === 300 || rad === 5930);
+        ctx.strokeStyle = (rad === maxR) ? "rgba(244,63,94,0.65)" : (isMinHow ? "rgba(245,158,11,0.60)" : "rgba(56,189,248,0.45)");
+        ctx.lineWidth = (rad === maxR) ? 1.8 : 1.2;
         ctx.setLineDash([6, 5]);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "rgba(11,16,23,0.8)";
-        ctx.fillRect(mp.x + 4, mp.y - rpx - 9, 44, 15);
-        ctx.fillStyle = (rad === maxR) ? "#fda4af" : "#7dd3fc";
+        const lbl = rad + "м";
+        ctx.fillStyle = "rgba(11,16,23,0.82)";
+        ctx.fillRect(mp.x + 4, mp.y - rpx - 9, 48, 15);
+        ctx.fillStyle = (rad === maxR) ? "#fda4af" : (isMinHow ? "#fcd34d" : "#7dd3fc");
         ctx.font = "bold 10px Consolas, monospace";
-        ctx.fillText(rad + "м", mp.x + 7, mp.y - rpx + 2);
+        ctx.fillText(lbl, mp.x + 7, mp.y - rpx + 2);
       }
     } else if (state.sniperBase !== "ALL") {
       const sb = D.bases.find(b => b.name === state.sniperBase);
