@@ -323,6 +323,7 @@
 </div>
 
 <script src="bakhmut_data.js"></script>
+<script src="bakhmut_vectors.js"></script>
 <script>
 // =========================================================================
 // 1. BALLISTIC MODELS (Calibrated to Arma Reforger 1.3+ M252 & 2B14 tables)
@@ -462,6 +463,7 @@ function solveAngleOnly(ch, targetDist, dh, minAng, maxAng) {
 // 2. HEIGHTMAP DECODER (512x512 exact elevation from Bakhmut_Skini)
 // =========================================================================
 const D = window.BAKHMUT_DATA;
+const V = window.BAKHMUT_VECTORS || null;
 const hmRaw = (() => {
   const bin = atob(D.hmBase64);
   const u16 = new Uint16Array(D.hmSize * D.hmSize);
@@ -469,6 +471,33 @@ const hmRaw = (() => {
     u16[i] = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
   }
   return u16;
+})();
+
+// Decode vector layers & precompute bounding boxes for 60fps viewport culling
+const VEC = (() => {
+  if (!V) return null;
+  const withBBox = (arr) => arr.map(pts => {
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i], z = pts[i + 1];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    return { pts, minX, maxX, minZ, maxZ };
+  });
+  // Decode buildings Int16Array: [x, z, yawDeg, w*10, l*10]
+  const bin = atob(V.bldgsB64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const bldgs = new Int16Array(bytes.buffer);
+  return {
+    rivers: withBBox(V.rivers),
+    lakes: withBBox(V.lakes),
+    asphalt: withBBox(V.asphalt),
+    dirt: withBBox(V.dirt),
+    bldgs,
+    bldgCount: V.bldgCount
+  };
 })();
 
 function getElev(x, z) {
@@ -523,7 +552,14 @@ let state = {
   hover: null
 };
 
-mapImg.onload = () => { resize(); centerOnCombat(); recalculate(); };
+mapImg.onload = () => {
+  resize();
+  centerOnCombat();
+  const qp = new URLSearchParams(location.search);
+  if (qp.has("x") && qp.has("z")) { state.camX = +qp.get("x"); state.camZ = +qp.get("z"); }
+  if (qp.has("zoom")) state.zoom = Math.max(0.05, Math.min(5.0, +qp.get("zoom")));
+  recalculate();
+};
 
 function resize() {
   const r = document.getElementById("mapStage").getBoundingClientRect();
@@ -560,7 +596,7 @@ function zoomBy(factor, cx, cy) {
   const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
   if (cx === undefined) { cx = w * 0.5; cy = h * 0.5; }
   const before = screenToWorld(cx, cy);
-  state.zoom = Math.max(0.05, Math.min(2.2, state.zoom * factor));
+  state.zoom = Math.max(0.05, Math.min(5.0, state.zoom * factor));
   const after = screenToWorld(cx, cy);
   state.camX += (before.x - after.x);
   state.camZ += (before.z - after.z);
@@ -862,54 +898,177 @@ function drawProfile(sol, dist, mElev, tElev) {
 }
 
 // =========================================================================
-// 5. MAP RENDERING
+// 5. MAP RENDERING (Authentic Arma Reforger 2D In-Game Map + Crisp Vectors)
 // =========================================================================
 function render() {
   const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
-  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#c8c5b8"; // Arma map parchment background outside bounds
+  ctx.fillRect(0, 0, w, h);
 
+  const tlW = screenToWorld(0, 0), brW = screenToWorld(w, h);
+  const vMinX = Math.min(tlW.x, brW.x) - 60, vMaxX = Math.max(tlW.x, brW.x) + 60;
+  const vMinZ = Math.min(tlW.z, brW.z) - 60, vMaxZ = Math.max(tlW.z, brW.z) + 60;
+  const z = state.zoom;
+  const ox = w * 0.5 - state.camX * z;
+  const oy = h * 0.5 + state.camZ * z;
+  const wxToSx = (wx) => ox + wx * z;
+  const wzToSy = (wz) => oy - wz * z;
+
+  // 1. 4096x4096 HD Terrain + 10m/50m Topographic Contours Base Map
   if (mapImg.complete && mapImg.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const tl = worldToScreen(0, D.mapSize);
     const br = worldToScreen(D.mapSize, 0);
     ctx.drawImage(mapImg, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
   }
 
-  // Grid
+  // 2. Crisp Vector Layers (Water, Roads, 10,349 Buildings) — razor-sharp at ANY zoom!
+  if (VEC) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // 2a. Lakes (Arma Reforger soft sky-blue with darker shoreline)
+    ctx.fillStyle = "#7db3d6";
+    ctx.strokeStyle = "#487fa3";
+    ctx.lineWidth = Math.max(0.8, Math.min(2.2, z * 2.5));
+    for (let i = 0; i < VEC.lakes.length; i++) {
+      const s = VEC.lakes[i];
+      if (s.maxX < vMinX || s.minX > vMaxX || s.maxZ < vMinZ || s.minZ > vMaxZ) continue;
+      const pts = s.pts;
+      ctx.beginPath();
+      ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
+      for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 2b. Rivers (outer shoreline + inner water)
+    const riverW = Math.max(1.8, Math.min(24, z * 16));
+    ctx.beginPath();
+    for (let i = 0; i < VEC.rivers.length; i++) {
+      const s = VEC.rivers[i];
+      if (s.maxX < vMinX || s.minX > vMaxX || s.maxZ < vMinZ || s.minZ > vMaxZ) continue;
+      const pts = s.pts;
+      ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
+      for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
+    }
+    ctx.strokeStyle = "#487fa3";
+    ctx.lineWidth = riverW + Math.max(1.2, z * 2.5);
+    ctx.stroke();
+    ctx.strokeStyle = "#82b9dc";
+    ctx.lineWidth = riverW;
+    ctx.stroke();
+
+    // 2c. Dirt & Forest Roads (Arma Reforger brown dashed tracks)
+    if (z >= 0.08) {
+      ctx.beginPath();
+      for (let i = 0; i < VEC.dirt.length; i++) {
+        const s = VEC.dirt[i];
+        if (s.maxX < vMinX || s.minX > vMaxX || s.maxZ < vMinZ || s.minZ > vMaxZ) continue;
+        const pts = s.pts;
+        ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
+        for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
+      }
+      ctx.strokeStyle = "rgba(128, 98, 66, 0.85)";
+      ctx.lineWidth = Math.max(0.9, Math.min(6.0, z * 3.8));
+      if (z >= 0.22) ctx.setLineDash([Math.max(4, z * 12), Math.max(2.5, z * 6)]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 2d. Asphalt Roads (Arma Reforger iconic golden-amber roads with dark brown casing!)
+    const aspW = Math.max(1.6, Math.min(14, z * 7.2));
+    ctx.beginPath();
+    for (let i = 0; i < VEC.asphalt.length; i++) {
+      const s = VEC.asphalt[i];
+      if (s.maxX < vMinX || s.minX > vMaxX || s.maxZ < vMinZ || s.minZ > vMaxZ) continue;
+      const pts = s.pts;
+      ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
+      for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
+    }
+    ctx.strokeStyle = "#3e3022";
+    ctx.lineWidth = aspW + Math.max(1.4, Math.min(3.6, z * 2.4));
+    ctx.stroke();
+    ctx.strokeStyle = "#e0a243";
+    ctx.lineWidth = aspW;
+    ctx.stroke();
+
+    // 2e. Buildings (10,349 crisp rotated vector footprints — Arma Reforger dark taupe + black outline)
+    const bArr = VEC.bldgs;
+    const bCount = VEC.bldgCount;
+    const drawOutline = z >= 0.22;
+    ctx.fillStyle = "#524a42";
+    ctx.strokeStyle = "#1d1a16";
+    ctx.lineWidth = Math.max(0.6, Math.min(1.8, z * 0.9));
+    for (let i = 0; i < bCount; i++) {
+      const off = i * 5;
+      const bx = bArr[off], bz = bArr[off + 1];
+      if (bx < vMinX || bx > vMaxX || bz < vMinZ || bz > vMaxZ) continue;
+      const bw = Math.max(1.6, (bArr[off + 3] * 0.1) * z);
+      const bl = Math.max(1.8, (bArr[off + 4] * 0.1) * z);
+      const sx = wxToSx(bx), sy = wzToSy(bz);
+      const yaw = bArr[off + 2];
+      if (yaw === 0 || z < 0.14) {
+        ctx.fillRect(sx - bw * 0.5, sy - bl * 0.5, bw, bl);
+        if (drawOutline) ctx.strokeRect(sx - bw * 0.5, sy - bl * 0.5, bw, bl);
+      } else {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(yaw * 0.0174532925);
+        ctx.fillRect(-bw * 0.5, -bl * 0.5, bw, bl);
+        if (drawOutline) ctx.strokeRect(-bw * 0.5, -bl * 0.5, bw, bl);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 3. Authentic Arma Reforger 2D Topographic Grid (1 km major + 100 m minor on zoom!)
   if (document.getElementById("chkGrid").checked) {
-    const step = state.zoom > 0.35 ? 200 : (state.zoom > 0.12 ? 500 : 1000);
-    const tlW = screenToWorld(0, 0), brW = screenToWorld(w, h);
-    const x0 = Math.max(0, Math.floor(tlW.x / step) * step);
-    const x1 = Math.min(D.mapSize, Math.ceil(brW.x / step) * step);
-    const z0 = Math.max(0, Math.floor(brW.z / step) * step);
-    const z1 = Math.min(D.mapSize, Math.ceil(tlW.z / step) * step);
+    const step = z >= 0.24 ? 100 : (z >= 0.10 ? 500 : 1000);
+    const x0 = Math.max(0, Math.floor(vMinX / step) * step);
+    const x1 = Math.min(D.mapSize, Math.ceil(vMaxX / step) * step);
+    const z0 = Math.max(0, Math.floor(vMinZ / step) * step);
+    const z1 = Math.min(D.mapSize, Math.ceil(vMaxZ / step) * step);
 
     ctx.font = "bold 11px Consolas, monospace";
     for (let gx = x0; gx <= x1; gx += step) {
-      const p = worldToScreen(gx, 0);
+      const sx = wxToSx(gx);
       const maj = (gx % 1000 === 0);
-      ctx.strokeStyle = maj ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.16)";
-      ctx.lineWidth = maj ? 1.2 : 0.7;
-      ctx.beginPath(); ctx.moveTo(p.x, 0); ctx.lineTo(p.x, h); ctx.stroke();
-      if (maj || state.zoom > 0.28) {
-        const lbl = String(gx / 100).padStart(2, "0");
-        ctx.fillStyle = "rgba(11,16,23,0.75)";
-        ctx.fillRect(p.x + 2, 48, 22, 15);
-        ctx.fillStyle = "#e2e8f0";
-        ctx.fillText(lbl, p.x + 5, 59);
+      const half = (gx % 500 === 0);
+      ctx.strokeStyle = maj ? "rgba(22, 28, 20, 0.45)" : (half ? "rgba(22, 28, 20, 0.22)" : "rgba(22, 28, 20, 0.14)");
+      ctx.lineWidth = maj ? 1.25 : 0.7;
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+      if (maj || (z >= 0.55 && gx % 200 === 0) || (z >= 1.1)) {
+        const lbl = maj ? String(gx / 100).padStart(3, "0") : String(gx / 100).padStart(3, "0");
+        ctx.fillStyle = "rgba(232, 226, 208, 0.90)";
+        ctx.fillRect(sx + 2, 48, 26, 15);
+        ctx.strokeStyle = "rgba(30, 34, 26, 0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(sx + 2, 48, 26, 15);
+        ctx.fillStyle = "#1c2018";
+        ctx.fillText(lbl, sx + 5, 59);
       }
     }
     for (let gz = z0; gz <= z1; gz += step) {
-      const p = worldToScreen(0, gz);
+      const sy = wzToSy(gz);
       const maj = (gz % 1000 === 0);
-      ctx.strokeStyle = maj ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.16)";
-      ctx.lineWidth = maj ? 1.2 : 0.7;
-      ctx.beginPath(); ctx.moveTo(0, p.y); ctx.lineTo(w, p.y); ctx.stroke();
-      if (maj || state.zoom > 0.28) {
-        const lbl = String(gz / 100).padStart(2, "0");
-        ctx.fillStyle = "rgba(11,16,23,0.75)";
-        ctx.fillRect(6, p.y + 2, 22, 15);
-        ctx.fillStyle = "#e2e8f0";
-        ctx.fillText(lbl, 9, p.y + 13);
+      const half = (gz % 500 === 0);
+      ctx.strokeStyle = maj ? "rgba(22, 28, 20, 0.45)" : (half ? "rgba(22, 28, 20, 0.22)" : "rgba(22, 28, 20, 0.14)");
+      ctx.lineWidth = maj ? 1.25 : 0.7;
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+      if (maj || (z >= 0.55 && gz % 200 === 0) || (z >= 1.1)) {
+        const lbl = String(gz / 100).padStart(3, "0");
+        ctx.fillStyle = "rgba(232, 226, 208, 0.90)";
+        ctx.fillRect(6, sy + 2, 26, 15);
+        ctx.strokeStyle = "rgba(30, 34, 26, 0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(6, sy + 2, 26, 15);
+        ctx.fillStyle = "#1c2018";
+        ctx.fillText(lbl, 9, sy + 13);
       }
     }
   }
