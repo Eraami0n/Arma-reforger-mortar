@@ -199,6 +199,28 @@
     background: rgba(34,197,94,0.12); border: 1px solid var(--green);
     color: #bbf7d0; padding: 5px 8px; border-radius: 5px; font-size: 11px; margin-top: 6px;
   }
+  .mode-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    padding: 8px 12px; background: #0e141d; border-bottom: 1px solid var(--border);
+  }
+  .mode-tab {
+    padding: 8px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 700;
+    cursor: pointer; text-align: center; transition: all 0.14s;
+  }
+  .mode-tab:hover { color: var(--text); border-color: #3d526e; }
+  .mode-tab.active-mortar { background: rgba(245,158,11,0.16); border-color: var(--accent); color: #fcd34d; }
+  .mode-tab.active-sniper { background: rgba(34,197,94,0.16); border-color: var(--green); color: #86efac; }
+  .sniper-badge {
+    display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700;
+  }
+  .sniper-badge.green { background: rgba(34,197,94,0.18); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }
+  .sniper-badge.yellow { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+  .preset-item.active-sniper { border-color: var(--green); background: rgba(34,197,94,0.10); }
+  .info-note {
+    background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.35);
+    color: #bae6fd; padding: 6px 8px; border-radius: 5px; font-size: 11px; margin-top: 8px; line-height: 1.35;
+  }
 </style>
 </head>
 <body>
@@ -206,10 +228,17 @@
   <!-- LEFT SIDEBAR -->
   <aside class="sidebar">
     <div class="brand">
-      <h1>Arma Reforger Mortar Calculator</h1>
-      <div class="sub">CIE Bakhmut_Skini Conflict • Точна карта висот + 8 точок</div>
+      <h1>Arma Reforger Tactical Map</h1>
+      <div class="sub">CIE Bakhmut_Skini Conflict • Міномет + Снайпер + 3D висоти</div>
     </div>
 
+    <!-- APP MODE SWITCHER -->
+    <div class="mode-tabs">
+      <button id="tabMortar" class="mode-tab active-mortar" onclick="setAppMode('mortar')">💣 Міномет (800–3000м)</button>
+      <button id="tabSniper" class="mode-tab" onclick="setAppMode('sniper')">🔭 Снайпер (300–1000м)</button>
+    </div>
+
+    <div id="mortarPanel">
     <!-- Weapon & Mode -->
     <div class="sec">
       <div class="sec-title"><span>1. Система та режим кліку на мапі</span></div>
@@ -296,6 +325,53 @@
       <select id="basePresetSelect"></select>
       <div id="presetList"></div>
     </div>
+    </div><!-- /mortarPanel -->
+
+    <!-- SNIPER POSITIONS MODE PANEL -->
+    <div id="sniperPanel" style="display:none;">
+      <div class="sec">
+        <div class="sec-title">
+          <span>1. Оберіть точку Conflict</span>
+          <span style="color:var(--green); font-family:Consolas,monospace;">3D LOS ✓</span>
+        </div>
+        <select id="sniperBaseSelect"></select>
+        <div id="sniperBaseNote" class="info-note" style="display:none;"></div>
+        <div style="font-size:10.5px; color:var(--muted); margin-top:6px;">
+          Клікніть по будь-якій базі на мапі або по позиції S1–S4, щоб переглянути коридор та профіль рельєфу.
+        </div>
+      </div>
+
+      <div class="sec" id="sniperDetailSec">
+        <div class="sec-title">
+          <span>2. Обрана снайперська позиція</span>
+          <span id="snLosBadge" class="sniper-badge green">Чистий 3D-коридор</span>
+        </div>
+        <div class="solution-hero">
+          <div class="stat-card primary" style="border-color:rgba(34,197,94,0.5);">
+            <div class="stat-label">Сітка (8-зн.)</div>
+            <div id="snGrid" class="stat-val" style="font-size:21px; color:#86efac;">—</div>
+            <div id="snFlank" class="stat-sub">—</div>
+          </div>
+          <div class="stat-card primary" style="border-color:rgba(56,189,248,0.45);">
+            <div class="stat-label">Дист. / Азимут</div>
+            <div id="snDist" class="stat-val" style="font-size:22px; color:#7dd3fc;">— м</div>
+            <div id="snAz" class="stat-sub">Азимут —°</div>
+          </div>
+        </div>
+        <div class="mini-stats" style="grid-template-columns:repeat(2,1fr);">
+          <div class="mini-stat"><div class="k">Висота позиції</div><div id="snElev" class="v">— м</div></div>
+          <div class="mini-stat"><div class="k">Перевага Δh</div><div id="snDh" class="v" style="color:#86efac;">+— м</div></div>
+        </div>
+        <div id="snCover" style="font-size:11.5px; color:#e2e8f0; margin-bottom:4px;"></div>
+        <div id="snLosTxt" style="font-size:11px; color:var(--muted); margin-bottom:6px;"></div>
+        <canvas id="sniperProfileCanvas" width="360" height="88" style="width:100%; height:88px; background:#0b1119; border:1px solid var(--border); border-radius:5px;"></canvas>
+      </div>
+
+      <div class="sec" style="border-bottom:none;">
+        <div class="sec-title"><span>3. Перевірені позиції (Δh ≥ 0 м, 0 буд.)</span></div>
+        <div id="sniperList"></div>
+      </div>
+    </div><!-- /sniperPanel -->
   </aside>
 
   <!-- RIGHT MAP VIEWPORT -->
@@ -541,6 +617,9 @@ const mapImg = new Image();
 mapImg.src = "bakhmut_skini_map.jpg";
 
 let state = {
+  appMode: "mortar", // "mortar" | "sniper"
+  sniperBase: "Warehouse", // base name or "ALL"
+  sniperSpotIdx: 0,
   weaponId: "2B14",
   mode: "target", // "mortar" | "target"
   mortar: { x: 7510, z: 7150 },
@@ -556,6 +635,10 @@ mapImg.onload = () => {
   resize();
   centerOnCombat();
   const qp = new URLSearchParams(location.search);
+  if (qp.get("mode") === "sniper") {
+    if (qp.has("base")) state.sniperBase = qp.get("base");
+    setAppMode("sniper", true);
+  }
   if (qp.has("x") && qp.has("z")) { state.camX = +qp.get("x"); state.camZ = +qp.get("z"); }
   if (qp.has("zoom")) state.zoom = Math.max(0.05, Math.min(5.0, +qp.get("zoom")));
   recalculate();
@@ -656,6 +739,36 @@ window.addEventListener("mouseup", e => {
   if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return;
   const wp = screenToWorld(sx, sy);
   if (wp.x < 0 || wp.x > D.mapSize || wp.z < 0 || wp.z > D.mapSize) return;
+
+  // SNIPER MODE CLICK HANDLING
+  if (state.appMode === "sniper") {
+    // 1. Check click on visible sniper positions S1..S4
+    const basesToCheck = state.sniperBase === "ALL" ? Object.keys(SNIPER_POSITIONS) : [state.sniperBase];
+    for (const bName of basesToCheck) {
+      const list = SNIPER_POSITIONS[bName] || [];
+      for (let i = 0; i < list.length; i++) {
+        const sp = worldToScreen(list[i].x, list[i].z);
+        if (Math.hypot(sp.x - sx, sp.y - sy) < 15) {
+          state.sniperBase = bName;
+          document.getElementById("sniperBaseSelect").value = bName;
+          state.sniperSpotIdx = i;
+          renderSniperUI();
+          render();
+          return;
+        }
+      }
+    }
+    // 2. Check click on any Conflict base to switch sniper view to that base
+    for (const b of D.bases) {
+      if (b.isHQ) continue;
+      const sp = worldToScreen(b.x, b.z);
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 16) {
+        selectSniperBase(b.name, true);
+        return;
+      }
+    }
+    return;
+  }
 
   // Snap to clicked Conflict base if within 14px
   if (document.getElementById("chkBases").checked) {
@@ -1076,26 +1189,48 @@ function render() {
   const mp = worldToScreen(state.mortar.x, state.mortar.z);
   const tp = worldToScreen(state.target.x, state.target.z);
 
-  // Range Rings around Mortar
+  // Range Rings (Mortar mode: 800/1500/maxR; Sniper mode: 300/1000 around selected base)
   if (document.getElementById("chkRings").checked) {
-    const wpn = WEAPONS[state.weaponId];
-    const maxR = wpn.charges[wpn.charges.length - 1].maxR;
-    const rings = [800, 1500, maxR];
     ctx.save();
-    for (const rad of rings) {
-      const rpx = rad * state.zoom;
-      ctx.beginPath();
-      ctx.arc(mp.x, mp.y, rpx, 0, Math.PI * 2);
-      ctx.strokeStyle = (rad === maxR) ? "rgba(244,63,94,0.65)" : "rgba(56,189,248,0.45)";
-      ctx.lineWidth = (rad === maxR) ? 1.8 : 1.1;
-      ctx.setLineDash([6, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(11,16,23,0.8)";
-      ctx.fillRect(mp.x + 4, mp.y - rpx - 9, 44, 15);
-      ctx.fillStyle = (rad === maxR) ? "#fda4af" : "#7dd3fc";
-      ctx.font = "bold 10px Consolas, monospace";
-      ctx.fillText(rad + "м", mp.x + 7, mp.y - rpx + 2);
+    if (state.appMode === "mortar") {
+      const wpn = WEAPONS[state.weaponId];
+      const maxR = wpn.charges[wpn.charges.length - 1].maxR;
+      const rings = [800, 1500, maxR];
+      for (const rad of rings) {
+        const rpx = rad * state.zoom;
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, rpx, 0, Math.PI * 2);
+        ctx.strokeStyle = (rad === maxR) ? "rgba(244,63,94,0.65)" : "rgba(56,189,248,0.45)";
+        ctx.lineWidth = (rad === maxR) ? 1.8 : 1.1;
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(11,16,23,0.8)";
+        ctx.fillRect(mp.x + 4, mp.y - rpx - 9, 44, 15);
+        ctx.fillStyle = (rad === maxR) ? "#fda4af" : "#7dd3fc";
+        ctx.font = "bold 10px Consolas, monospace";
+        ctx.fillText(rad + "м", mp.x + 7, mp.y - rpx + 2);
+      }
+    } else if (state.sniperBase !== "ALL") {
+      const sb = D.bases.find(b => b.name === state.sniperBase);
+      if (sb) {
+        const bp = worldToScreen(sb.x, sb.z);
+        for (const rad of [300, 1000]) {
+          const rpx = rad * state.zoom;
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, rpx, 0, Math.PI * 2);
+          ctx.strokeStyle = rad === 300 ? "rgba(34,197,94,0.55)" : "rgba(56,189,248,0.55)";
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([6, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(11,16,23,0.82)";
+          ctx.fillRect(bp.x + 4, bp.y - rpx - 9, 42, 15);
+          ctx.fillStyle = rad === 300 ? "#86efac" : "#7dd3fc";
+          ctx.font = "bold 10px Consolas, monospace";
+          ctx.fillText(rad + "м", bp.x + 7, bp.y - rpx + 2);
+        }
+      }
     }
     ctx.restore();
   }
@@ -1104,23 +1239,94 @@ function render() {
   if (document.getElementById("chkBases").checked) {
     for (const b of D.bases) {
       const p = worldToScreen(b.x, b.z);
+      const isSelectedSniperBase = (state.appMode === "sniper" && state.sniperBase === b.name);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, b.isHQ ? 7 : 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = b.isHQ ? "#3b82f6" : "#dc2626";
+      ctx.arc(p.x, p.y, b.isHQ ? 7 : (isSelectedSniperBase ? 7.5 : 5.5), 0, Math.PI * 2);
+      ctx.fillStyle = b.isHQ ? "#3b82f6" : (isSelectedSniperBase ? "#ef4444" : "#dc2626");
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isSelectedSniperBase ? "#fde047" : "#ffffff";
+      ctx.lineWidth = isSelectedSniperBase ? 2.4 : 1.6;
       ctx.stroke();
 
       ctx.font = "bold 11px Segoe UI, sans-serif";
       const tw = ctx.measureText(b.name).width;
-      ctx.fillStyle = "rgba(11,16,23,0.82)";
+      ctx.fillStyle = "rgba(11,16,23,0.84)";
       ctx.fillRect(p.x + 9, p.y - 9, tw + 8, 17);
-      ctx.fillStyle = b.isHQ ? "#93c5fd" : "#ffffff";
+      ctx.fillStyle = b.isHQ ? "#93c5fd" : (isSelectedSniperBase ? "#fde047" : "#ffffff");
       ctx.fillText(b.name, p.x + 13, p.y + 3);
     }
   }
 
+  // =========================================================================
+  // SNIPER MODE OVERLAY
+  // =========================================================================
+  if (state.appMode === "sniper") {
+    const basesToDraw = state.sniperBase === "ALL" ? Object.keys(SNIPER_POSITIONS) : [state.sniperBase];
+    for (const bName of basesToDraw) {
+      const tb = D.bases.find(b => b.name === bName);
+      if (!tb) continue;
+      const bp = worldToScreen(tb.x, tb.z);
+      const list = SNIPER_POSITIONS[bName] || [];
+      list.forEach((s, idx) => {
+        const sp = worldToScreen(s.x, s.z);
+        const isSel = (state.sniperBase === bName && state.sniperSpotIdx === idx);
+        const lineCol = s.los === "green" ? "#22c55e" : "#f59e0b";
+
+        // Sightline
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(bp.x, bp.y);
+        ctx.strokeStyle = isSel ? "#ffffff" : lineCol;
+        ctx.lineWidth = isSel ? 3.2 : 2.0;
+        ctx.setLineDash([7, 5]);
+        ctx.stroke();
+        if (isSel) {
+          ctx.strokeStyle = lineCol;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Midpoint distance + dh tag (when focused on single base or selected spot)
+        if (state.sniperBase !== "ALL" || isSel) {
+          const mx = (sp.x + bp.x) * 0.5, my = (sp.y + bp.y) * 0.5;
+          const tag = `${s.dist}м • +${s.dh.toFixed(1)}м`;
+          ctx.font = "bold 10px Consolas, monospace";
+          const tw = ctx.measureText(tag).width;
+          ctx.fillStyle = "rgba(11,16,23,0.88)";
+          ctx.fillRect(mx - tw * 0.5 - 4, my - 8, tw + 8, 15);
+          ctx.strokeStyle = lineCol;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mx - tw * 0.5 - 4, my - 8, tw + 8, 15);
+          ctx.fillStyle = s.los === "green" ? "#86efac" : "#fcd34d";
+          ctx.fillText(tag, mx - tw * 0.5, my + 3);
+        }
+
+        // Sniper Marker Badge (S1..S4)
+        const rad = isSel ? 11 : 8.5;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+        ctx.fillStyle = s.los === "green" ? "#16a34a" : "#d97706";
+        ctx.fill();
+        ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017";
+        ctx.lineWidth = isSel ? 2.6 : 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = isSel ? "bold 10.5px Segoe UI, sans-serif" : "bold 9.5px Segoe UI, sans-serif";
+        const lbl = "S" + s.id;
+        const lw = ctx.measureText(lbl).width;
+        ctx.fillText(lbl, sp.x - lw * 0.5, sp.y + 3.5);
+      });
+    }
+    return;
+  }
+
+  // =========================================================================
+  // MORTAR MODE OVERLAY
+  // =========================================================================
   // Precomputed Mortar Positions for selected base
   if (document.getElementById("chkPresets").checked) {
     const selBase = document.getElementById("basePresetSelect").value;
@@ -1217,6 +1423,229 @@ function renderPresetList() {
 }
 baseSel.onchange = renderPresetList;
 renderPresetList();
+
+// =========================================================================
+// 7. SNIPER POSITIONS MODE (22 3D-LOS-Audited Positions, Δh >= 0m, 0 bldgs)
+// =========================================================================
+const SNIPER_NOTES = {
+  "Church": "Південний схил занижений і закритий лісом — чисті коридори без заниження є з півночі та сходу.",
+  "Warehouse": "S1 (0692 0847) — топ-позиція з перевагою +29.8 м і чистим 3D-коридором на промзону.",
+  "Military": "Усі 3 позиції мають перевагу по висоті (+8.6…+25.5 м) і 0 будівель на лінії вогню.",
+  "Ruins": "Найчистіші снайперські коридори на мапі: S1–S3 прострілюють крізь відкриті прогалини (0 буд., 0–4 м дерев).",
+  "Lumbermill": "Найкращий коридор — S1 (0868 0830) по північному розриву вздовж дороги; S2–S3 працюють із південного берега.",
+  "Trenches": "Сама база розташована в суцільному лісі — S1 та S2 контролюють відкриті підходи й узлісся з перевагою +4.2 м.",
+  "Fuelstation": "S1 (0844 0602) — найчистіший зелений коридор зі сходу; S2 дає +11.4 м переваги з півдня.",
+  "Farm": "Farm стоїть на високій точці (98.3 м) — надійний огляд без заниження дають південь (+6.6 м) та схід (+1.9 м)."
+};
+
+const SNIPER_POSITIONS = {
+  "Church": [
+    { id: 1, x: 7320, z: 9380, dist: 345, az: 188, elev: 79.3, dh: 3.3, los: "green", flank: "Північ", cover: "Узлісся / край лісосмуги", losTxt: "Зелений 3D-коридор: 0 буд., ~16 м край дерев, 5/9 зони чисто" },
+    { id: 2, x: 8200, z: 9380, dist: 991, az: 250, elev: 78.9, dh: 2.8, los: "green", flank: "Схід", cover: "Відкритий схил (білий маскхалат)", losTxt: "Зелений 3D-коридор: 0 буд., 0 м лісу по центру" }
+  ],
+  "Warehouse": [
+    { id: 1, x: 6920, z: 8470, dist: 508, az: 154, elev: 70.2, dh: 29.8, los: "green", flank: "Північ", cover: "Топ-позиція • Узлісся на панівній висоті", losTxt: "Зелений 3D-коридор: 0 буд., ~12 м прибережні дерева, 7/9 робочих" },
+    { id: 2, x: 7380, z: 7820, dist: 315, az: 309, elev: 49.9, dh: 13.6, los: "yellow", flank: "Схід", cover: "Сарай/будівля (Barn_E_03_Base)", losTxt: "Жовтий коридор: 0 буд., ~16–32 м дворові дерева" },
+    { id: 3, x: 6520, z: 7240, dist: 991, az: 39, elev: 57.8, dh: 17.5, los: "yellow", flank: "Південь", cover: "Панівний південний гребінь (маскхалат)", losTxt: "Жовтий коридор: 0 буд., ~48 м край посадки по дорозі" }
+  ],
+  "Military": [
+    { id: 1, x: 6900, z: 8490, dist: 990, az: 240, elev: 70.5, dh: 25.5, los: "yellow", flank: "ПнСх", cover: "Узлісся на панівній висоті", losTxt: "Жовтий коридор: 0 буд., ~12–28 м край посадки, високий кут зверху" },
+    { id: 2, x: 6360, z: 7300, dist: 749, az: 336, elev: 56.9, dh: 11.8, los: "yellow", flank: "ПдСх", cover: "Узлісся з боку Ruins", losTxt: "Жовтий коридор: 0 буд., ~32–36 м тонкі посадки" },
+    { id: 3, x: 5530, z: 7930, dist: 526, az: 84, elev: 53.6, dh: 8.6, los: "yellow", flank: "Захід", cover: "Західний схил / гребінь", losTxt: "Жовтий коридор: 0 буд., ~56–64 м зеленка периметру бази" }
+  ],
+  "Ruins": [
+    { id: 1, x: 5800, z: 5740, dist: 356, az: 42, elev: 71.3, dh: 0.7, los: "green", flank: "ПдЗх", cover: "Відкритий схил (білий маскхалат)", losTxt: "Зелений 3D-коридор: 0 буд., 0 м лісу, 5/9 точок абсолютно чисто" },
+    { id: 2, x: 6280, z: 5820, dist: 303, az: 307, elev: 77.4, dh: 6.7, los: "green", flank: "ПдСх", cover: "Панівний схил (маскхалат)", losTxt: "Зелений 3D-коридор: 0 буд., 0 м лісу по центру" },
+    { id: 3, x: 6260, z: 6220, dist: 312, az: 226, elev: 78.1, dh: 7.5, los: "green", flank: "ПнСх", cover: "Панівний схил (маскхалат)", losTxt: "Зелений 3D-коридор: 0 буд., ~4 м край крони, 5/9 робочих" },
+    { id: 4, x: 5800, z: 6970, dist: 997, az: 166, elev: 71.0, dh: 0.3, los: "yellow", flank: "Північ", cover: "Узлісся вздовж північної лісосмуги", losTxt: "Жовтий коридор: 0 буд., ~48–72 м край північної посадки" }
+  ],
+  "Lumbermill": [
+    { id: 1, x: 8680, z: 8300, dist: 438, az: 184, elev: 57.2, dh: 2.0, los: "yellow", flank: "Північ", cover: "Найкращий коридор • Північний схил біля дороги", losTxt: "Жовтий коридор: 0 буд., 1/9 сектор 0 м чисто; центр ~44 м гай" },
+    { id: 2, x: 8980, z: 7580, dist: 440, az: 310, elev: 60.0, dh: 4.8, los: "yellow", flank: "ПдСх", cover: "Узлісся на південному березі річки", losTxt: "Жовтий коридор: 0 буд., ~40–76 м прибережні дерева (по просвітах)" },
+    { id: 3, x: 8570, z: 7450, dist: 418, az: 11, elev: 57.7, dh: 6.6, los: "yellow", flank: "Південь", cover: "Сільська хата (FarmHouse_E_1L01_Base), вікно/горище", losTxt: "Жовтий коридор: 0 буд., ~80–84 м прибережна посадка" }
+  ],
+  "Trenches": [
+    { id: 1, x: 9320, z: 6360, dist: 450, az: 257, elev: 90.1, dh: 4.2, los: "yellow", flank: "Схід", cover: "Панівний східний гребінь (маскхалат)", losTxt: "Контроль східного узлісся та підходів (центр окопів у лісі 228 м)" },
+    { id: 2, x: 8470, z: 5700, dist: 690, az: 36, elev: 90.1, dh: 4.2, los: "yellow", flank: "ПдЗх", cover: "Узлісся південної посадки", losTxt: "Контроль південно-західного узлісся та доріг (центр у лісі 256 м)" }
+  ],
+  "Fuelstation": [
+    { id: 1, x: 8440, z: 6020, dist: 633, az: 284, elev: 83.7, dh: 0.7, los: "green", flank: "Схід", cover: "Найчистіша позиція • Узлісся на схід від АЗС", losTxt: "Зелений 3D-коридор: 0 буд., лише ~12 м край посадки" },
+    { id: 2, x: 7930, z: 5400, dist: 786, az: 353, elev: 94.4, dh: 11.4, los: "yellow", flank: "Південь", cover: "Узлісся на панівній південній висоті", losTxt: "Жовтий коридор: 0 буд., ~8 м по просвітах / 72 м край посадки" },
+    { id: 3, x: 7270, z: 5910, dist: 615, az: 64, elev: 88.2, dh: 5.2, los: "yellow", flank: "ПдЗх", cover: "Західний гребінь (маскхалат)", losTxt: "Жовтий коридор: 0 буд., ~20–40 м тонка лісосмуга" }
+  ],
+  "Farm": [
+    { id: 1, x: 7750, z: 4940, dist: 331, az: 359, elev: 104.9, dh: 6.6, los: "green", flank: "Південь", cover: "Найкраща позиція • Панівний південний гребінь", losTxt: "Зелений 3D-коридор: 0 буд., ~4 м край крони, 6/9 зони робочі" },
+    { id: 2, x: 8470, z: 5100, dist: 747, az: 283, elev: 100.2, dh: 1.9, los: "yellow", flank: "Схід", cover: "Узлісся на східному гребені", losTxt: "Жовтий коридор: 0 буд., ~24–48 м тонкі посадки" }
+  ]
+};
+
+const snBaseSel = document.getElementById("sniperBaseSelect");
+(() => {
+  const optAll = document.createElement("option");
+  optAll.value = "ALL"; optAll.textContent = "Усі 8 точок Conflict (22 позиції)";
+  snBaseSel.appendChild(optAll);
+  Object.keys(SNIPER_POSITIONS).forEach(name => {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = `Точка: ${name} (${SNIPER_POSITIONS[name].length} поз.)`;
+    if (name === state.sniperBase) opt.selected = true;
+    snBaseSel.appendChild(opt);
+  });
+})();
+
+function setAppMode(mode, skipZoom) {
+  state.appMode = mode;
+  document.getElementById("mortarPanel").style.display = mode === "mortar" ? "block" : "none";
+  document.getElementById("sniperPanel").style.display = mode === "sniper" ? "block" : "none";
+  document.getElementById("tabMortar").className = "mode-tab" + (mode === "mortar" ? " active-mortar" : "");
+  document.getElementById("tabSniper").className = "mode-tab" + (mode === "sniper" ? " active-sniper" : "");
+  document.getElementById("chkPresets").parentElement.style.display = mode === "mortar" ? "flex" : "none";
+
+  if (mode === "sniper") {
+    snBaseSel.value = state.sniperBase;
+    renderSniperUI();
+    if (!skipZoom) focusSniperBase(state.sniperBase);
+  }
+  render();
+}
+
+function focusSniperBase(baseName) {
+  const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+  if (baseName === "ALL") { centerOnCombat(); return; }
+  const b = D.bases.find(x => x.name === baseName);
+  if (!b) return;
+  state.camX = b.x; state.camZ = b.z;
+  state.zoom = Math.min(w, h) / 2400; // frame 1000m sniper radius cleanly!
+  render();
+}
+
+function selectSniperBase(baseName, shouldFocus) {
+  state.sniperBase = baseName;
+  state.sniperSpotIdx = 0;
+  snBaseSel.value = baseName;
+  renderSniperUI();
+  if (shouldFocus) focusSniperBase(baseName);
+  else render();
+}
+
+function drawSniperProfile(spot, base) {
+  const pc = document.getElementById("sniperProfileCanvas");
+  const pctx = pc.getContext("2d");
+  const W = pc.width, H = pc.height;
+  pctx.clearRect(0, 0, W, H);
+  if (!spot || !base) return;
+
+  const samples = 60;
+  const terr = [];
+  let minH = 999, maxH = -999;
+  for (let i = 0; i <= samples; i++) {
+    const f = i / samples;
+    const h = getElev(spot.x + (base.x - spot.x) * f, spot.z + (base.z - spot.z) * f);
+    terr.push(h);
+    if (h < minH) minH = h;
+    if (h > maxH) maxH = h;
+  }
+  const sEye = terr[0] + 1.8, tEye = terr[samples] + 1.5;
+  maxH = Math.max(maxH, sEye, tEye) + 4;
+  minH = Math.min(minH, sEye, tEye) - 3;
+  const spanH = Math.max(12, maxH - minH);
+  const toY = h => H - 8 - ((h - minH) / spanH) * (H - 16);
+
+  // Terrain fill
+  pctx.beginPath();
+  pctx.moveTo(0, H);
+  for (let i = 0; i <= samples; i++) pctx.lineTo((i / samples) * W, toY(terr[i]));
+  pctx.lineTo(W, H);
+  pctx.closePath();
+  pctx.fillStyle = "rgba(100, 116, 139, 0.38)";
+  pctx.fill();
+  pctx.strokeStyle = "#94a3b8";
+  pctx.lineWidth = 1.4;
+  pctx.stroke();
+
+  // Straight LOS sightline
+  pctx.beginPath();
+  pctx.moveTo(0, toY(sEye));
+  pctx.lineTo(W, toY(tEye));
+  pctx.strokeStyle = spot.los === "green" ? "#22c55e" : "#f59e0b";
+  pctx.lineWidth = 2;
+  pctx.setLineDash([5, 3]);
+  pctx.stroke();
+  pctx.setLineDash([]);
+}
+
+function renderSniperUI() {
+  const bName = state.sniperBase;
+  const noteEl = document.getElementById("sniperBaseNote");
+  const detailSec = document.getElementById("sniperDetailSec");
+  const listEl = document.getElementById("sniperList");
+  listEl.innerHTML = "";
+
+  if (bName === "ALL") {
+    noteEl.style.display = "block";
+    noteEl.textContent = "Показано всі 22 перевірені снайперські позиції (зелений — чистий 3D-коридор, жовтий — через просвіти / контроль підходів). Клікніть по будь-якій базі або позиції S1–S4 на мапі.";
+    detailSec.style.display = "none";
+    Object.keys(SNIPER_POSITIONS).forEach(bn => {
+      const div = document.createElement("div");
+      div.className = "preset-item";
+      const greenCnt = SNIPER_POSITIONS[bn].filter(x => x.los === "green").length;
+      div.innerHTML = `
+        <div class="preset-top">
+          <span style="color:#f8fafc;">🎯 ${bn}</span>
+          <span class="sniper-badge ${greenCnt > 0 ? "green" : "yellow"}">${SNIPER_POSITIONS[bn].length} поз.</span>
+        </div>
+        <div class="preset-sub">${SNIPER_NOTES[bn]}</div>
+      `;
+      div.onclick = () => selectSniperBase(bn, true);
+      listEl.appendChild(div);
+    });
+    return;
+  }
+
+  noteEl.style.display = "block";
+  noteEl.textContent = SNIPER_NOTES[bName] || "";
+  detailSec.style.display = "block";
+
+  const spots = SNIPER_POSITIONS[bName] || [];
+  if (state.sniperSpotIdx >= spots.length) state.sniperSpotIdx = 0;
+  const active = spots[state.sniperSpotIdx];
+  const base = D.bases.find(b => b.name === bName);
+
+  if (active) {
+    document.getElementById("snGrid").textContent = fmtGrid(active.x, active.z);
+    document.getElementById("snFlank").textContent = "Фланг: " + active.flank;
+    document.getElementById("snDist").textContent = active.dist + " м";
+    document.getElementById("snAz").textContent = "Азимут " + active.az + "°";
+    document.getElementById("snElev").textContent = active.elev.toFixed(1) + " м";
+    document.getElementById("snDh").textContent = "+" + active.dh.toFixed(1) + " м";
+    document.getElementById("snCover").textContent = "Укриття: " + active.cover;
+    document.getElementById("snLosTxt").textContent = active.losTxt;
+    const badge = document.getElementById("snLosBadge");
+    badge.className = "sniper-badge " + active.los;
+    badge.textContent = active.los === "green" ? "Чистий 3D-коридор" : "Через просвіти / підходи";
+    drawSniperProfile(active, base);
+  }
+
+  spots.forEach((s, idx) => {
+    const div = document.createElement("div");
+    div.className = "preset-item" + (idx === state.sniperSpotIdx ? " active-sniper" : "");
+    div.innerHTML = `
+      <div class="preset-top">
+        <span style="color:${s.los === "green" ? "#86efac" : "#fcd34d"};">S${s.id} • ${fmtGrid(s.x, s.z)}</span>
+        <span style="font-family:Consolas,monospace;">${s.dist} м • +${s.dh.toFixed(1)} м</span>
+      </div>
+      <div class="preset-sub">${s.flank} • ${s.cover}</div>
+    `;
+    div.onclick = () => {
+      state.sniperSpotIdx = idx;
+      renderSniperUI();
+      render();
+    };
+    listEl.appendChild(div);
+  });
+}
+
+snBaseSel.onchange = () => selectSniperBase(snBaseSel.value, true);
 </script>
 </body>
 </html>
