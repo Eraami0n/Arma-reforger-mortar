@@ -929,10 +929,10 @@ function render() {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // 2a. Lakes (Arma Reforger soft sky-blue with darker shoreline)
-    ctx.fillStyle = "#7db3d6";
-    ctx.strokeStyle = "#487fa3";
-    ctx.lineWidth = Math.max(0.8, Math.min(2.2, z * 2.5));
+    // 2a. Lakes (Exact Arma Reforger in-game pastel cyan-blue)
+    ctx.fillStyle = "#a4dce8";
+    ctx.strokeStyle = "#73b2c0";
+    ctx.lineWidth = Math.max(0.7, Math.min(1.8, z * 2.0));
     for (let i = 0; i < VEC.lakes.length; i++) {
       const s = VEC.lakes[i];
       if (s.maxX < vMinX || s.minX > vMaxX || s.maxZ < vMinZ || s.minZ > vMaxZ) continue;
@@ -945,8 +945,8 @@ function render() {
       ctx.stroke();
     }
 
-    // 2b. Rivers (outer shoreline + inner water)
-    const riverW = Math.max(1.8, Math.min(24, z * 16));
+    // 2b. Rivers (outer soft shoreline + inner pastel water)
+    const riverW = Math.max(1.8, Math.min(22, z * 15));
     ctx.beginPath();
     for (let i = 0; i < VEC.rivers.length; i++) {
       const s = VEC.rivers[i];
@@ -955,14 +955,14 @@ function render() {
       ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
       for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
     }
-    ctx.strokeStyle = "#487fa3";
-    ctx.lineWidth = riverW + Math.max(1.2, z * 2.5);
+    ctx.strokeStyle = "#73b2c0";
+    ctx.lineWidth = riverW + Math.max(1.0, z * 2.0);
     ctx.stroke();
-    ctx.strokeStyle = "#82b9dc";
+    ctx.strokeStyle = "#a6dee9";
     ctx.lineWidth = riverW;
     ctx.stroke();
 
-    // 2c. Dirt & Forest Roads (Arma Reforger brown dashed tracks)
+    // 2c. Dirt & Forest Roads (subtle warm grey-tan tracks like in-game)
     if (z >= 0.08) {
       ctx.beginPath();
       for (let i = 0; i < VEC.dirt.length; i++) {
@@ -972,15 +972,15 @@ function render() {
         ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
         for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
       }
-      ctx.strokeStyle = "rgba(128, 98, 66, 0.85)";
-      ctx.lineWidth = Math.max(0.9, Math.min(6.0, z * 3.8));
-      if (z >= 0.22) ctx.setLineDash([Math.max(4, z * 12), Math.max(2.5, z * 6)]);
+      ctx.strokeStyle = "rgba(145, 136, 120, 0.78)";
+      ctx.lineWidth = Math.max(0.8, Math.min(5.0, z * 3.2));
+      if (z >= 0.30) ctx.setLineDash([Math.max(4, z * 11), Math.max(2.5, z * 5.5)]);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // 2d. Asphalt Roads (Arma Reforger iconic golden-amber roads with dark brown casing!)
-    const aspW = Math.max(1.6, Math.min(14, z * 7.2));
+    // 2d. Asphalt Roads (Exact Arma Reforger bright pale yellow with soft grey-olive casing)
+    const aspW = Math.max(1.6, Math.min(13, z * 6.8));
     ctx.beginPath();
     for (let i = 0; i < VEC.asphalt.length; i++) {
       const s = VEC.asphalt[i];
@@ -989,29 +989,29 @@ function render() {
       ctx.moveTo(wxToSx(pts[0]), wzToSy(pts[1]));
       for (let j = 2; j < pts.length; j += 2) ctx.lineTo(wxToSx(pts[j]), wzToSy(pts[j + 1]));
     }
-    ctx.strokeStyle = "#3e3022";
-    ctx.lineWidth = aspW + Math.max(1.4, Math.min(3.6, z * 2.4));
+    ctx.strokeStyle = "#7a7866";
+    ctx.lineWidth = aspW + Math.max(1.2, Math.min(3.0, z * 2.0));
     ctx.stroke();
-    ctx.strokeStyle = "#e0a243";
+    ctx.strokeStyle = "#efe27c";
     ctx.lineWidth = aspW;
     ctx.stroke();
 
-    // 2e. Buildings (10,349 crisp rotated vector footprints — Arma Reforger dark taupe + black outline)
+    // 2e. Buildings (3,970 real buildings — exact Arma Reforger warm sandy-beige/terracotta with thin outline)
     const bArr = VEC.bldgs;
     const bCount = VEC.bldgCount;
-    const drawOutline = z >= 0.22;
-    ctx.fillStyle = "#524a42";
-    ctx.strokeStyle = "#1d1a16";
-    ctx.lineWidth = Math.max(0.6, Math.min(1.8, z * 0.9));
+    const drawOutline = z >= 0.16;
+    ctx.fillStyle = "#c7ab93";
+    ctx.strokeStyle = "#7d6d5f";
+    ctx.lineWidth = Math.max(0.55, Math.min(1.4, z * 0.75));
     for (let i = 0; i < bCount; i++) {
       const off = i * 5;
       const bx = bArr[off], bz = bArr[off + 1];
       if (bx < vMinX || bx > vMaxX || bz < vMinZ || bz > vMaxZ) continue;
-      const bw = Math.max(1.6, (bArr[off + 3] * 0.1) * z);
-      const bl = Math.max(1.8, (bArr[off + 4] * 0.1) * z);
+      const bw = Math.max(1.4, (bArr[off + 3] * 0.1) * z);
+      const bl = Math.max(1.6, (bArr[off + 4] * 0.1) * z);
       const sx = wxToSx(bx), sy = wzToSy(bz);
       const yaw = bArr[off + 2];
-      if (yaw === 0 || z < 0.14) {
+      if (yaw === 0 || z < 0.10) {
         ctx.fillRect(sx - bw * 0.5, sy - bl * 0.5, bw, bl);
         if (drawOutline) ctx.strokeRect(sx - bw * 0.5, sy - bl * 0.5, bw, bl);
       } else {
