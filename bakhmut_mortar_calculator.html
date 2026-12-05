@@ -173,8 +173,20 @@
     pointer-events: none;
   }
   .hud-lines-row {
-    display: flex; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none;
+    display: flex; justify-content: flex-end; align-items: center; gap: 6px; flex-wrap: wrap; pointer-events: none;
   }
+  .marker-toolbar {
+    display: none; justify-content: flex-end; align-items: center; gap: 5px; flex-wrap: wrap; pointer-events: none;
+  }
+  .mk-btn {
+    padding: 4px 8px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel2); color: var(--text); font-size: 11.5px; font-weight: 700;
+    cursor: pointer; white-space: nowrap; transition: all 0.12s;
+  }
+  .mk-btn:hover { border-color: #64748b; }
+  .mk-btn.sel-red { background: rgba(220,38,38,0.28); border-color: #ef4444; color: #fecaca; }
+  .mk-btn.sel-blue { background: rgba(37,99,235,0.28); border-color: #3b82f6; color: #bfdbfe; }
+  .mk-btn.sel-type { background: rgba(245,158,11,0.22); border-color: var(--accent); color: #fde68a; }
   .hud-pill {
     pointer-events: auto;
     background: rgba(11,16,23,0.88); backdrop-filter: blur(6px);
@@ -291,6 +303,9 @@
       gap: 6px; flex-wrap: wrap;
     }
     .hud-lines-row {
+      justify-content: flex-start;
+    }
+    .marker-toolbar {
       justify-content: flex-start;
     }
     .lines-chip-bar {
@@ -533,6 +548,23 @@
           <button id="delSelLineBtn" class="btn active-red" style="padding:4px 9px; font-size:11.5px; display:none; white-space:nowrap;" onclick="deleteSelectedLine()">✕ Видалити</button>
           <button id="undoLineBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню лінію" onclick="undoLastLine()">↶</button>
           <button id="clearLinesBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі лінії" onclick="clearAllLines()">🗑️</button>
+          <span style="width:1px; height:18px; background:var(--border);"></span>
+          <button id="markerModeBtn" class="btn" style="padding:4px 9px; font-size:11.5px; white-space:nowrap;" onclick="toggleMarkerMode()">📍 Мітки (0)</button>
+          <button id="delSelMarkerBtn" class="btn active-red" style="padding:4px 9px; font-size:11.5px; display:none; white-space:nowrap;" onclick="deleteSelectedMarker()">✕ Мітку</button>
+          <button id="undoMarkerBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню мітку" onclick="undoLastMarker()">↶</button>
+          <button id="clearMarkersBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі мітки" onclick="clearAllMarkers()">🗑️</button>
+        </div>
+      </div>
+      <div class="marker-toolbar" id="markerToolbar">
+        <div class="hud-pill" style="padding:5px 8px; gap:5px; flex-wrap:wrap;">
+          <button id="mkColRed" class="mk-btn sel-red" onclick="setMarkerColor('red')">🔴 Черв.</button>
+          <button id="mkColBlue" class="mk-btn" onclick="setMarkerColor('blue')">🔵 Синій</button>
+          <span style="width:1px; height:16px; background:var(--border); margin:0 2px;"></span>
+          <button id="mkType_diamond" class="mk-btn sel-type" onclick="setMarkerType('diamond')">◆ Ромб</button>
+          <button id="mkType_sword" class="mk-btn" onclick="setMarkerType('sword')">⚔️ Меч</button>
+          <button id="mkType_sniper" class="mk-btn" onclick="setMarkerType('sniper')">⊕ Снайпер</button>
+          <button id="mkType_mine" class="mk-btn" onclick="setMarkerType('mine')">✹ Міна</button>
+          <button id="mkType_drg" class="mk-btn" onclick="setMarkerType('drg')">⚡ ДРГ</button>
         </div>
       </div>
       <div class="lines-chip-bar" id="linesChipBar"></div>
@@ -860,6 +892,11 @@ let state = {
   drawnLines: [], // [{ x1, z1, x2, z2, color }] max 9
   selectedLineIdx: -1,
   nextLineColorIdx: 0,
+  markerMode: false,
+  markerColor: "red", // "red" | "blue"
+  markerType: "diamond", // "diamond" | "sword" | "sniper" | "mine" | "drg"
+  markers: [], // [{ x, z, color, type }]
+  selectedMarkerIdx: -1,
   mortar: { x: 7510, z: 7150 },
   target: { x: 8646.6, z: 7858.9 }, // Lumbermill default
   selectedRing: null,
@@ -1096,10 +1133,98 @@ function toggleDrawLine() {
     return;
   }
   state.drawMode = !state.drawMode;
-  if (!state.drawMode) state.drawStart = null;
-  else state.selectedLineIdx = -1;
+  if (state.drawMode) {
+    state.markerMode = false;
+    state.selectedLineIdx = -1;
+    state.selectedMarkerIdx = -1;
+    updateMarkerButtons();
+  } else {
+    state.drawStart = null;
+  }
   updateDrawButtons();
   render();
+}
+
+// =========================================================================
+// TACTICAL MARKERS (Red/Blue: diamond, sword, sniper, mine, drg)
+// =========================================================================
+function updateMarkerButtons() {
+  const btn = document.getElementById("markerModeBtn");
+  const tb = document.getElementById("markerToolbar");
+  const delBtn = document.getElementById("delSelMarkerBtn");
+  const undoBtn = document.getElementById("undoMarkerBtn");
+  const clrBtn = document.getElementById("clearMarkersBtn");
+  const n = state.markers.length;
+  if (state.selectedMarkerIdx >= n) state.selectedMarkerIdx = -1;
+
+  btn.className = "btn" + (state.markerMode ? (state.markerColor === "red" ? " active-red" : " active-blue") : "");
+  btn.textContent = `📍 Мітки (${n})`;
+  tb.style.display = state.markerMode ? "flex" : "none";
+
+  document.getElementById("mkColRed").className = "mk-btn" + (state.markerColor === "red" ? " sel-red" : "");
+  document.getElementById("mkColBlue").className = "mk-btn" + (state.markerColor === "blue" ? " sel-blue" : "");
+  ["diamond", "sword", "sniper", "mine", "drg"].forEach(t => {
+    document.getElementById("mkType_" + t).className = "mk-btn" + (state.markerType === t ? " sel-type" : "");
+  });
+
+  undoBtn.style.display = n > 0 ? "inline-block" : "none";
+  clrBtn.style.display = n > 0 ? "inline-block" : "none";
+  delBtn.style.display = (state.selectedMarkerIdx >= 0 && state.selectedMarkerIdx < n) ? "inline-block" : "none";
+}
+
+function toggleMarkerMode() {
+  state.markerMode = !state.markerMode;
+  if (state.markerMode) {
+    state.drawMode = false;
+    state.drawStart = null;
+    state.selectedLineIdx = -1;
+    state.selectedMarkerIdx = -1;
+    updateDrawButtons();
+  }
+  updateMarkerButtons();
+  render();
+}
+
+function setMarkerColor(c) {
+  state.markerColor = c;
+  updateMarkerButtons();
+}
+
+function setMarkerType(t) {
+  state.markerType = t;
+  updateMarkerButtons();
+}
+
+function deleteSelectedMarker() {
+  if (state.selectedMarkerIdx < 0 || state.selectedMarkerIdx >= state.markers.length) return;
+  state.markers.splice(state.selectedMarkerIdx, 1);
+  state.selectedMarkerIdx = -1;
+  updateMarkerButtons();
+  render();
+}
+
+function undoLastMarker() {
+  if (state.markers.length > 0) {
+    state.markers.pop();
+    if (state.selectedMarkerIdx >= state.markers.length) state.selectedMarkerIdx = -1;
+  }
+  updateMarkerButtons();
+  render();
+}
+
+function clearAllMarkers() {
+  state.markers = [];
+  state.selectedMarkerIdx = -1;
+  updateMarkerButtons();
+  render();
+}
+
+function hitTestMarker(sx, sy) {
+  for (let i = state.markers.length - 1; i >= 0; i--) {
+    const p = worldToScreen(state.markers[i].x, state.markers[i].z);
+    if (Math.hypot(p.x - sx, p.y - sy) <= 18) return i;
+  }
+  return -1;
 }
 
 function undoLastLine() {
@@ -1121,15 +1246,18 @@ function clearAllLines() {
 }
 
 window.addEventListener("keydown", e => {
-  if (e.key === "Escape" && (state.drawMode || state.drawStart || state.selectedLineIdx >= 0)) {
+  if (e.key === "Escape" && (state.drawMode || state.drawStart || state.selectedLineIdx >= 0 || state.markerMode || state.selectedMarkerIdx >= 0)) {
     state.drawMode = false;
     state.drawStart = null;
     state.selectedLineIdx = -1;
+    state.markerMode = false;
+    state.selectedMarkerIdx = -1;
     updateDrawButtons();
+    updateMarkerButtons();
     render();
-  } else if ((e.key === "Delete" || e.key === "Backspace") && state.selectedLineIdx >= 0 && document.activeElement.tagName !== "INPUT") {
-    e.preventDefault();
-    deleteSelectedLine();
+  } else if ((e.key === "Delete" || e.key === "Backspace") && document.activeElement.tagName !== "INPUT") {
+    if (state.selectedMarkerIdx >= 0) { e.preventDefault(); deleteSelectedMarker(); }
+    else if (state.selectedLineIdx >= 0) { e.preventDefault(); deleteSelectedLine(); }
   }
 });
 
@@ -1138,6 +1266,14 @@ function handleMapTap(sx, sy, isShift) {
   if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return;
   const wp = screenToWorld(sx, sy);
   if (wp.x < 0 || wp.x > D.mapSize || wp.z < 0 || wp.z > D.mapSize) return;
+
+  // TACTICAL MARKER PLACEMENT MODE
+  if (state.markerMode) {
+    state.markers.push({ x: wp.x, z: wp.z, color: state.markerColor, type: state.markerType });
+    updateMarkerButtons();
+    render();
+    return;
+  }
 
   // STRAIGHT LINE DRAWING MODE (up to 9 lines)
   if (state.drawMode) {
@@ -1158,6 +1294,22 @@ function handleMapTap(sx, sy, isShift) {
     updateDrawButtons();
     render();
     return;
+  }
+
+  // CLICK / TAP ON EXISTING TACTICAL MARKER TO SELECT IT FOR DELETION
+  if (state.markers.length > 0 && !isShift) {
+    const mkIdx = hitTestMarker(sx, sy);
+    if (mkIdx >= 0) {
+      state.selectedMarkerIdx = (state.selectedMarkerIdx === mkIdx) ? -1 : mkIdx;
+      state.selectedLineIdx = -1;
+      updateDrawButtons();
+      updateMarkerButtons();
+      render();
+      return;
+    } else if (state.selectedMarkerIdx >= 0) {
+      state.selectedMarkerIdx = -1;
+      updateMarkerButtons();
+    }
   }
 
   // CLICK / TAP ON EXISTING DRAWN LINE TO SELECT IT FOR DELETION
@@ -1947,6 +2099,7 @@ function render() {
       });
     }
     drawUserLines();
+    drawUserMarkers();
     return;
   }
 
@@ -2009,6 +2162,117 @@ function render() {
   ctx.stroke();
 
   drawUserLines();
+  drawUserMarkers();
+}
+
+function drawUserMarkers() {
+  if (state.markers.length === 0) return;
+  ctx.save();
+  state.markers.forEach((m, idx) => {
+    const p = worldToScreen(m.x, m.z);
+    const isSel = (idx === state.selectedMarkerIdx);
+    const fillCol = m.color === "blue" ? "#2563eb" : "#dc2626";
+    const darkCol = m.color === "blue" ? "#1e3a8a" : "#7f1d1d";
+    const lightCol = m.color === "blue" ? "#bfdbfe" : "#fecaca";
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Selection glow ring
+    if (isSel) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
+
+    if (m.type === "diamond") {
+      // Crisp 45-degree rotated square (NATO/Arma tactical diamond)
+      ctx.rotate(Math.PI / 4);
+      const s = 18;
+      ctx.fillStyle = fillCol;
+      ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017";
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(-s * 0.5, -s * 0.5, s, s);
+      // Inner subtle highlight border
+      ctx.strokeStyle = lightCol;
+      ctx.lineWidth = 1.0;
+      ctx.strokeRect(-s * 0.5 + 2.5, -s * 0.5 + 2.5, s - 5, s - 5);
+    } else if (m.type === "sword") {
+      // Tactical badge + crisp vector sword
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fillStyle = fillCol; ctx.fill();
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017"; ctx.lineWidth = 2.2; ctx.stroke();
+      // Sword angled 45 deg
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeStyle = "#ffffff"; ctx.lineCap = "round";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 5); ctx.stroke(); // blade
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(-4.5, 2.5); ctx.lineTo(4.5, 2.5); ctx.stroke(); // crossguard
+      ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(0, 2.5); ctx.lineTo(0, 7.5); ctx.stroke(); // hilt
+    } else if (m.type === "sniper") {
+      // Sniper crosshair reticle badge
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fillStyle = fillCol; ctx.fill();
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017"; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.moveTo(-10.5, 0); ctx.lineTo(-3.2, 0);
+      ctx.moveTo(3.2, 0); ctx.lineTo(10.5, 0);
+      ctx.moveTo(0, -10.5); ctx.lineTo(0, -3.2);
+      ctx.moveTo(0, 3.2); ctx.lineTo(0, 10.5);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047"; ctx.fill();
+    } else if (m.type === "mine") {
+      // Military AT/contact mine symbol (spiked circle)
+      ctx.strokeStyle = "#0b1017"; ctx.lineWidth = 3.8;
+      for (let a = 0; a < 8; a++) {
+        const ang = a * Math.PI / 4;
+        ctx.beginPath(); ctx.moveTo(Math.cos(ang) * 7, Math.sin(ang) * 7); ctx.lineTo(Math.cos(ang) * 14, Math.sin(ang) * 14); ctx.stroke();
+      }
+      ctx.strokeStyle = fillCol; ctx.lineWidth = 2.2;
+      for (let a = 0; a < 8; a++) {
+        const ang = a * Math.PI / 4;
+        ctx.beginPath(); ctx.moveTo(Math.cos(ang) * 7, Math.sin(ang) * 7); ctx.lineTo(Math.cos(ang) * 13.5, Math.sin(ang) * 13.5); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = fillCol; ctx.fill();
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017"; ctx.lineWidth = 2.0; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047"; ctx.fill();
+    } else if (m.type === "drg") {
+      // DRG tactical shield/diamond with lightning bolt + mini "ДРГ" tag
+      ctx.beginPath();
+      ctx.moveTo(0, -14); ctx.lineTo(14, 0); ctx.lineTo(0, 14); ctx.lineTo(-14, 0); ctx.closePath();
+      ctx.fillStyle = fillCol; ctx.fill();
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017"; ctx.lineWidth = 2.2; ctx.stroke();
+      // Crisp lightning bolt inside
+      ctx.beginPath();
+      ctx.moveTo(1.5, -8.5); ctx.lineTo(-4.5, 0.5); ctx.lineTo(0.2, 0.5);
+      ctx.lineTo(-1.8, 8.5); ctx.lineTo(4.8, -0.8); ctx.lineTo(0.2, -0.8);
+      ctx.closePath();
+      ctx.fillStyle = "#fde047"; ctx.fill();
+      // Small "ДРГ" label underneath
+      ctx.font = "bold 9px Segoe UI, sans-serif";
+      ctx.fillStyle = "rgba(11,16,23,0.88)";
+      ctx.fillRect(-13, 14, 26, 12);
+      ctx.strokeStyle = fillCol; ctx.lineWidth = 1;
+      ctx.strokeRect(-13, 14, 26, 12);
+      ctx.fillStyle = lightCol;
+      ctx.fillText("ДРГ", -10, 23);
+    }
+
+    ctx.restore();
+  });
+  ctx.restore();
 }
 
 function drawUserLines() {
@@ -2255,7 +2519,11 @@ function selectMap(mapId, fromQuery) {
   state.drawStart = null;
   state.drawMode = false;
   state.selectedLineIdx = -1;
+  state.markers = [];
+  state.markerMode = false;
+  state.selectedMarkerIdx = -1;
   updateDrawButtons();
+  updateMarkerButtons();
   populateMortarBaseSelect();
   renderPresetList();
   populateSniperBaseSelect();
