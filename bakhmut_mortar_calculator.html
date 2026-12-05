@@ -485,6 +485,9 @@
         <label><input type="checkbox" id="chkRings" checked> Кільця дальності</label>
       </div>
       <div class="hud-pill">
+        <button id="drawLineBtn" class="btn" style="padding:4px 9px; font-size:11.5px;" onclick="toggleDrawLine()">✏️ Лінія (0/9)</button>
+        <button id="undoLineBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню лінію" onclick="undoLastLine()">↶</button>
+        <button id="clearLinesBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі лінії" onclick="clearAllLines()">🗑️</button>
         <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр мапи</button>
         <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
       </div>
@@ -797,6 +800,9 @@ const ctx = canvas.getContext("2d");
 const mapImg = new Image();
 mapImg.src = "bakhmut_skini_map.jpg";
 
+const MAX_DRAWN_LINES = 9;
+const LINE_COLORS = ["#06b6d4", "#a3e635", "#f97316", "#ec4899", "#eab308", "#a855f7", "#38bdf8", "#fb7185", "#2dd4bf"];
+
 let state = {
   appMode: "mortar", // "mortar" | "sniper"
   sniperBase: "Warehouse", // base name or "ALL"
@@ -804,6 +810,9 @@ let state = {
   weaponId: "2B14",
   arcMode: "high", // "high" | "low" (for M777A2)
   mode: "target", // "mortar" | "target"
+  drawMode: false,
+  drawStart: null,
+  drawnLines: [], // [{ x1, z1, x2, z2 }] max 9
   mortar: { x: 7510, z: 7150 },
   target: { x: 8646.6, z: 7858.9 }, // Lumbermill default
   selectedRing: null,
@@ -935,7 +944,61 @@ window.addEventListener("mousemove", e => {
       const el = getElev(wp.x, wp.z);
       document.getElementById("cursorHud").textContent =
         `Сітка: ${fmtGrid(wp.x, wp.z)}  •  X: ${Math.round(wp.x)}  Z: ${Math.round(wp.z)}  •  Висота: ${el.toFixed(1)} м`;
+      if (state.drawMode && state.drawStart) render();
     }
+  }
+});
+
+function updateDrawButtons() {
+  const btn = document.getElementById("drawLineBtn");
+  const undoBtn = document.getElementById("undoLineBtn");
+  const clrBtn = document.getElementById("clearLinesBtn");
+  const n = state.drawnLines.length;
+  if (state.drawMode) {
+    btn.className = "btn active-blue";
+    btn.textContent = state.drawStart ? `✏️ Точка 2 (${n}/${MAX_DRAWN_LINES})` : `✏️ Точка 1 (${n}/${MAX_DRAWN_LINES})`;
+  } else {
+    btn.className = "btn";
+    btn.textContent = `✏️ Лінія (${n}/${MAX_DRAWN_LINES})`;
+  }
+  const hasAny = n > 0 || Boolean(state.drawStart);
+  undoBtn.style.display = hasAny ? "inline-block" : "none";
+  clrBtn.style.display = n > 0 ? "inline-block" : "none";
+}
+
+function toggleDrawLine() {
+  if (!state.drawMode && state.drawnLines.length >= MAX_DRAWN_LINES) {
+    state.drawMode = false;
+    state.drawStart = null;
+    updateDrawButtons();
+    return;
+  }
+  state.drawMode = !state.drawMode;
+  if (!state.drawMode) state.drawStart = null;
+  updateDrawButtons();
+  render();
+}
+
+function undoLastLine() {
+  if (state.drawStart) state.drawStart = null;
+  else if (state.drawnLines.length > 0) state.drawnLines.pop();
+  updateDrawButtons();
+  render();
+}
+
+function clearAllLines() {
+  state.drawnLines = [];
+  state.drawStart = null;
+  updateDrawButtons();
+  render();
+}
+
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape" && (state.drawMode || state.drawStart)) {
+    state.drawMode = false;
+    state.drawStart = null;
+    updateDrawButtons();
+    render();
   }
 });
 
@@ -944,6 +1007,25 @@ function handleMapTap(sx, sy, isShift) {
   if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return;
   const wp = screenToWorld(sx, sy);
   if (wp.x < 0 || wp.x > D.mapSize || wp.z < 0 || wp.z > D.mapSize) return;
+
+  // STRAIGHT LINE DRAWING MODE (up to 9 lines)
+  if (state.drawMode) {
+    if (!state.drawStart) {
+      if (state.drawnLines.length >= MAX_DRAWN_LINES) {
+        state.drawMode = false;
+        updateDrawButtons();
+        return;
+      }
+      state.drawStart = { x: wp.x, z: wp.z };
+    } else {
+      state.drawnLines.push({ x1: state.drawStart.x, z1: state.drawStart.z, x2: wp.x, z2: wp.z });
+      state.drawStart = null;
+      if (state.drawnLines.length >= MAX_DRAWN_LINES) state.drawMode = false;
+    }
+    updateDrawButtons();
+    render();
+    return;
+  }
 
   // SNIPER MODE CLICK / TAP HANDLING
   if (state.appMode === "sniper") {
@@ -1717,6 +1799,7 @@ function render() {
         ctx.fillText(lbl, sp.x - lw * 0.5, sp.y + 3.5);
       });
     }
+    drawUserLines();
     return;
   }
 
@@ -1777,6 +1860,71 @@ function render() {
   ctx.moveTo(tp.x - 14, tp.y); ctx.lineTo(tp.x + 14, tp.y);
   ctx.moveTo(tp.x, tp.y - 14); ctx.lineTo(tp.x, tp.y + 14);
   ctx.stroke();
+
+  drawUserLines();
+}
+
+function drawUserLines() {
+  if (state.drawnLines.length === 0 && !state.drawStart) return;
+  ctx.save();
+  const drawOne = (x1, z1, x2, z2, idx, isPreview) => {
+    const p1 = worldToScreen(x1, z1);
+    const p2 = worldToScreen(x2, z2);
+    const col = LINE_COLORS[idx % LINE_COLORS.length];
+
+    // Dark outline for contrast on bright map + colored line
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+    ctx.strokeStyle = "rgba(11,16,23,0.75)";
+    ctx.lineWidth = isPreview ? 3.5 : 4.6;
+    if (isPreview) ctx.setLineDash([6, 5]);
+    ctx.stroke();
+
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = isPreview ? 2.0 : 2.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Endpoints
+    for (const pt of [p1, p2]) {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, isPreview ? 4 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = "#0b1017"; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+
+    // Midpoint distance & azimuth pill
+    const dist = Math.hypot(x2 - x1, z2 - z1);
+    if (dist >= 15) {
+      let az = Math.atan2(x2 - x1, z2 - z1) * 180 / Math.PI;
+      if (az < 0) az += 360;
+      const mx = (p1.x + p2.x) * 0.5, my = (p1.y + p2.y) * 0.5;
+      const lbl = `#${idx + 1} • ${Math.round(dist)}м • ${Math.round(az)}°`;
+      ctx.font = "bold 10.5px Consolas, monospace";
+      const tw = ctx.measureText(lbl).width;
+      ctx.fillStyle = "rgba(11,16,23,0.88)";
+      ctx.fillRect(mx - tw * 0.5 - 5, my - 9, tw + 10, 17);
+      ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+      ctx.strokeRect(mx - tw * 0.5 - 5, my - 9, tw + 10, 17);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(lbl, mx - tw * 0.5, my + 3);
+    }
+  };
+
+  state.drawnLines.forEach((ln, idx) => drawOne(ln.x1, ln.z1, ln.x2, ln.z2, idx, false));
+
+  if (state.drawStart) {
+    const p1 = worldToScreen(state.drawStart.x, state.drawStart.z);
+    const col = LINE_COLORS[state.drawnLines.length % LINE_COLORS.length];
+    if (state.hover) {
+      drawOne(state.drawStart.x, state.drawStart.z, state.hover.x, state.hover.z, state.drawnLines.length, true);
+    } else {
+      ctx.beginPath(); ctx.arc(p1.x, p1.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // =========================================================================
@@ -1951,6 +2099,10 @@ function selectMap(mapId, fromQuery) {
 
   state.selectedRing = null;
   state.sniperSpotIdx = 0;
+  state.drawnLines = [];
+  state.drawStart = null;
+  state.drawMode = false;
+  updateDrawButtons();
   populateMortarBaseSelect();
   renderPresetList();
   populateSniperBaseSelect();
