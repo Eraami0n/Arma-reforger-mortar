@@ -229,8 +229,8 @@
     color: #bae6fd; padding: 6px 8px; border-radius: 5px; font-size: 11px; margin-top: 8px; line-height: 1.35;
   }
   .lines-chip-bar {
-    display: none; flex-wrap: wrap; justify-content: flex-end; gap: 5px;
-    max-width: 100%; pointer-events: none;
+    display: none; grid-template-columns: repeat(3, max-content); gap: 5px;
+    align-self: flex-end; max-width: 100%; pointer-events: none;
   }
   .line-chip {
     pointer-events: auto;
@@ -294,7 +294,8 @@
       justify-content: flex-start;
     }
     .lines-chip-bar {
-      justify-content: flex-start;
+      align-self: flex-start;
+      grid-template-columns: repeat(3, minmax(0, auto));
     }
     .hud-pill {
       padding: 4px 7px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; max-width: 100%;
@@ -1049,7 +1050,7 @@ function updateDrawButtons() {
     chipBar.style.display = "none";
     chipBar.innerHTML = "";
   } else {
-    chipBar.style.display = "flex";
+    chipBar.style.display = "grid";
     chipBar.innerHTML = "";
     state.drawnLines.forEach((ln, idx) => {
       const col = ln.color || LINE_COLORS[idx % LINE_COLORS.length];
