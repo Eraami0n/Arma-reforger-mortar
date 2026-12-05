@@ -310,7 +310,11 @@
     </div>
     <div class="brand">
       <h1>Arma Reforger Tactical Map</h1>
-      <div class="sub">CIE Bakhmut_Skini Conflict • Міномет + Снайпер + 3D висоти</div>
+      <div class="sub" id="brandSub">CIE Bakhmut_Skini Conflict • Міномет + Гаубиця + Снайпер</div>
+      <select id="mapSelect" style="margin-top:7px; background:#0b121c; border-color:#3b5272; font-weight:700;" onchange="selectMap(this.value)">
+        <option value="bakhmut">🗺️ Мапа: Bakhmut_Skini (CIE Conflict)</option>
+        <option value="serhiivka">🗺️ Мапа: Serhiivka (CIE Conflict)</option>
+      </select>
     </div>
 
     <!-- APP MODE SWITCHER -->
@@ -481,7 +485,7 @@
         <label><input type="checkbox" id="chkRings" checked> Кільця дальності</label>
       </div>
       <div class="hud-pill">
-        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр Bakhmut</button>
+        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр мапи</button>
         <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
       </div>
     </div>
@@ -508,6 +512,8 @@
 
 <script src="bakhmut_data.js"></script>
 <script src="bakhmut_vectors.js"></script>
+<script src="serhiivka_data.js"></script>
+<script src="serhiivka_vectors.js"></script>
 <script>
 // =========================================================================
 // 1. BALLISTIC MODELS (Calibrated to Arma Reforger 1.3+ M252 & 2B14 tables)
@@ -707,22 +713,19 @@ function solveAngleOnly(ch, targetDist, dh, loAng, hiAng, useLow) {
 }
 
 // =========================================================================
-// 2. HEIGHTMAP DECODER (512x512 exact elevation from Bakhmut_Skini)
+// 2. MULTI-MAP REGISTRY + HEIGHTMAP & VECTOR DECODERS (Bakhmut & Serhiivka)
 // =========================================================================
-const D = window.BAKHMUT_DATA;
-const V = window.BAKHMUT_VECTORS || null;
-const hmRaw = (() => {
-  const bin = atob(D.hmBase64);
-  const u16 = new Uint16Array(D.hmSize * D.hmSize);
+function decodeHeightmap(dataObj) {
+  const bin = atob(dataObj.hmBase64);
+  const u16 = new Uint16Array(dataObj.hmSize * dataObj.hmSize);
   for (let i = 0; i < u16.length; i++) {
     u16[i] = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
   }
   return u16;
-})();
+}
 
-// Decode vector layers & precompute bounding boxes for 60fps viewport culling
-const VEC = (() => {
-  if (!V) return null;
+function decodeVectors(vecObj) {
+  if (!vecObj) return null;
   const withBBox = (arr) => arr.map(pts => {
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (let i = 0; i < pts.length; i += 2) {
@@ -732,20 +735,27 @@ const VEC = (() => {
     }
     return { pts, minX, maxX, minZ, maxZ };
   });
-  // Decode buildings Int16Array: [x, z, yawDeg, w*10, l*10]
-  const bin = atob(V.bldgsB64);
+  const bin = atob(vecObj.bldgsB64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const bldgs = new Int16Array(bytes.buffer);
   return {
-    rivers: withBBox(V.rivers),
-    lakes: withBBox(V.lakes),
-    asphalt: withBBox(V.asphalt),
-    dirt: withBBox(V.dirt),
+    rivers: withBBox(vecObj.rivers),
+    lakes: withBBox(vecObj.lakes),
+    asphalt: withBBox(vecObj.asphalt),
+    dirt: withBBox(vecObj.dirt),
     bldgs,
-    bldgCount: V.bldgCount
+    bldgCount: vecObj.bldgCount
   };
-})();
+}
+
+const MAP_CACHE = {};
+let currentMapId = "bakhmut";
+let D = window.BAKHMUT_DATA;
+let hmRaw = decodeHeightmap(D);
+let VEC = decodeVectors(window.BAKHMUT_VECTORS);
+let currentDefaultCam = { x: 7550, z: 7150, span: 6200 };
+MAP_CACHE["bakhmut"] = { D, hmRaw, VEC };
 
 function getElev(x, z) {
   const s = D.hmSize;
@@ -803,35 +813,46 @@ let state = {
   hover: null
 };
 
+let initialLoadDone = false;
 mapImg.onload = () => {
   resize();
-  centerOnCombat();
-  const qp = new URLSearchParams(location.search);
-  if (qp.get("mode") === "sniper") {
-    if (qp.has("base")) state.sniperBase = qp.get("base");
-    setAppMode("sniper", true);
-  }
-  if (qp.has("weapon")) {
-    const wq = qp.get("weapon");
-    if (wq === "M777" || wq.startsWith("M777_")) {
-      const shKey = WEAPONS[wq] ? wq : "M777_M107";
-      state.weaponId = shKey;
-      document.getElementById("weaponSelect").value = "M777";
-      document.getElementById("m777ShellSelect").value = shKey;
-      document.getElementById("arcControls").style.display = "block";
-      updateM777Note();
-    } else if (WEAPONS[wq]) {
-      state.weaponId = wq;
-      document.getElementById("weaponSelect").value = wq;
-      document.getElementById("arcControls").style.display = "none";
+  if (!initialLoadDone) {
+    initialLoadDone = true;
+    const qp = new URLSearchParams(location.search);
+    if (qp.get("map") === "serhiivka" && window.SERHIIVKA_DATA) {
+      document.getElementById("mapSelect").value = "serhiivka";
+      selectMap("serhiivka", true);
+    } else {
+      centerOnCombat();
     }
+    if (qp.get("mode") === "sniper") {
+      if (qp.has("base")) state.sniperBase = qp.get("base");
+      setAppMode("sniper", true);
+    }
+    if (qp.has("weapon")) {
+      const wq = qp.get("weapon");
+      if (wq === "M777" || wq.startsWith("M777_")) {
+        const shKey = WEAPONS[wq] ? wq : "M777_M107";
+        state.weaponId = shKey;
+        document.getElementById("weaponSelect").value = "M777";
+        document.getElementById("m777ShellSelect").value = shKey;
+        document.getElementById("arcControls").style.display = "block";
+        updateM777Note();
+      } else if (WEAPONS[wq]) {
+        state.weaponId = wq;
+        document.getElementById("weaponSelect").value = wq;
+        document.getElementById("arcControls").style.display = "none";
+      }
+    }
+    if (qp.get("arc") === "low") setArcMode("low");
+    if (qp.has("mx") && qp.has("mz")) state.mortar = { x: +qp.get("mx"), z: +qp.get("mz") };
+    if (qp.has("tx") && qp.has("tz")) state.target = { x: +qp.get("tx"), z: +qp.get("tz") };
+    if (qp.has("x") && qp.has("z")) { state.camX = +qp.get("x"); state.camZ = +qp.get("z"); }
+    if (qp.has("zoom")) state.zoom = Math.max(0.05, Math.min(5.0, +qp.get("zoom")));
+    recalculate();
+  } else {
+    render();
   }
-  if (qp.get("arc") === "low") setArcMode("low");
-  if (qp.has("mx") && qp.has("mz")) state.mortar = { x: +qp.get("mx"), z: +qp.get("mz") };
-  if (qp.has("tx") && qp.has("tz")) state.target = { x: +qp.get("tx"), z: +qp.get("tz") };
-  if (qp.has("x") && qp.has("z")) { state.camX = +qp.get("x"); state.camZ = +qp.get("z"); }
-  if (qp.has("zoom")) state.zoom = Math.max(0.05, Math.min(5.0, +qp.get("zoom")));
-  recalculate();
 };
 
 function resize() {
@@ -860,8 +881,9 @@ function screenToWorld(sx, sy) {
 
 function centerOnCombat() {
   const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
-  state.camX = 7550; state.camZ = 7150;
-  state.zoom = Math.min(w, h) / 6200;
+  state.camX = currentDefaultCam.x;
+  state.camZ = currentDefaultCam.z;
+  state.zoom = Math.min(w, h) / currentDefaultCam.span;
   render();
 }
 
@@ -1761,12 +1783,17 @@ function render() {
 // 6. POPULATE RECOMMENDED MORTAR POSITIONS
 // =========================================================================
 const baseSel = document.getElementById("basePresetSelect");
-Object.keys(D.mortarPositions).forEach(name => {
-  const opt = document.createElement("option");
-  opt.value = name; opt.textContent = "Ціль: " + name;
-  if (name === "Lumbermill") opt.selected = true;
-  baseSel.appendChild(opt);
-});
+function populateMortarBaseSelect() {
+  baseSel.innerHTML = "";
+  const names = Object.keys(D.mortarPositions);
+  names.forEach((name, idx) => {
+    const opt = document.createElement("option");
+    opt.value = name; opt.textContent = "Ціль: " + name;
+    if (name === "Lumbermill" || (names.indexOf("Lumbermill") < 0 && idx === 0)) opt.selected = true;
+    baseSel.appendChild(opt);
+  });
+}
+populateMortarBaseSelect();
 
 function renderPresetList() {
   const baseName = baseSel.value;
@@ -1801,7 +1828,7 @@ renderPresetList();
 // =========================================================================
 // 7. SNIPER POSITIONS MODE (23 3D-LOS-Audited COVERED Positions: trees/bushes/bldgs only!)
 // =========================================================================
-const SNIPER_NOTES = {
+const BAKHMUT_SNIPER_NOTES = {
   "Church": "Усі 3 позиції — в узліссі або заростях кущів (0 відкритого поля, 0 будівель на шляху) з чистими зеленими 3D-коридорами.",
   "Warehouse": "Усі 3 позиції мають перевагу по висоті (+5.0…+21.3 м), знаходяться в узліссі/кущах і не перекриваються жодною будівлею.",
   "Military": "S1 (0601 0759) — зелений коридор із заростей кущів (+10.7 м); S2 (0677 0855) — північно-східне узлісся (+19.2 м).",
@@ -1812,7 +1839,7 @@ const SNIPER_NOTES = {
   "Farm": "S1 (0847 0511) та S2 (0793 0497) — узлісся на сході та півдні з перевагою +1.7…+7.6 м і 0 будівель на шляху."
 };
 
-const SNIPER_POSITIONS = {
+const BAKHMUT_SNIPER_POSITIONS = {
   "Church": [
     { id: 1, x: 7590, z: 9403, dist: 482, az: 222, elev: 83.5, dh: 7.4, los: "green", flank: "ПнСх", cover: "Узлісся / край лісосмуги", losTxt: "Зелений 3D-коридор: 0 буд., ~0 м зеленки на шляху" },
     { id: 2, x: 7320, z: 9380, dist: 345, az: 188, elev: 79.3, dh: 3.3, los: "green", flank: "Північ", cover: "[PDF] Узлісся / край лісосмуги", losTxt: "Зелений 3D-коридор: 0 буд., ~16 м край дерев, 5/9 зони чисто" },
@@ -1866,19 +1893,71 @@ const SNIPER_POSITIONS = {
   ]
 };
 
+let SNIPER_NOTES = BAKHMUT_SNIPER_NOTES;
+let SNIPER_POSITIONS = BAKHMUT_SNIPER_POSITIONS;
+
 const snBaseSel = document.getElementById("sniperBaseSelect");
-(() => {
+function populateSniperBaseSelect() {
+  snBaseSel.innerHTML = "";
+  const totalSpots = Object.values(SNIPER_POSITIONS).reduce((a, b) => a + b.length, 0);
   const optAll = document.createElement("option");
-  optAll.value = "ALL"; optAll.textContent = "Усі 8 точок Conflict (35 позицій: PDF + укриття)";
+  optAll.value = "ALL";
+  optAll.textContent = `Усі точки Conflict (${totalSpots} поз.)`;
   snBaseSel.appendChild(optAll);
-  Object.keys(SNIPER_POSITIONS).forEach(name => {
+  const keys = Object.keys(SNIPER_POSITIONS);
+  if (state.sniperBase !== "ALL" && !SNIPER_POSITIONS[state.sniperBase]) {
+    state.sniperBase = keys.find(k => (SNIPER_POSITIONS[k] || []).length > 0) || "ALL";
+  }
+  keys.forEach(name => {
     const opt = document.createElement("option");
     opt.value = name;
     opt.textContent = `Точка: ${name} (${SNIPER_POSITIONS[name].length} поз.)`;
     if (name === state.sniperBase) opt.selected = true;
     snBaseSel.appendChild(opt);
   });
-})();
+  if (state.sniperBase === "ALL") optAll.selected = true;
+}
+populateSniperBaseSelect();
+
+function selectMap(mapId, fromQuery) {
+  if (mapId === "serhiivka" && !window.SERHIIVKA_DATA) return;
+  currentMapId = mapId;
+  if (!MAP_CACHE[mapId]) {
+    const dObj = mapId === "serhiivka" ? window.SERHIIVKA_DATA : window.BAKHMUT_DATA;
+    const vObj = mapId === "serhiivka" ? window.SERHIIVKA_VECTORS : window.BAKHMUT_VECTORS;
+    MAP_CACHE[mapId] = { D: dObj, hmRaw: decodeHeightmap(dObj), VEC: decodeVectors(vObj) };
+  }
+  D = MAP_CACHE[mapId].D;
+  hmRaw = MAP_CACHE[mapId].hmRaw;
+  VEC = MAP_CACHE[mapId].VEC;
+
+  if (mapId === "serhiivka") {
+    SNIPER_NOTES = D.sniperNotes || {};
+    SNIPER_POSITIONS = D.sniperPositions || {};
+    currentDefaultCam = D.defaultCam || { x: 5200, z: 6600, span: 9400 };
+    state.mortar = { ...D.defaultMortar };
+    state.target = { ...D.defaultTarget };
+    document.getElementById("brandSub").textContent = "CIE Serhiivka Conflict • Міномет + Гаубиця + Снайпер";
+    mapImg.src = D.mapImg || "serhiivka_map.jpg";
+  } else {
+    SNIPER_NOTES = BAKHMUT_SNIPER_NOTES;
+    SNIPER_POSITIONS = BAKHMUT_SNIPER_POSITIONS;
+    currentDefaultCam = { x: 7550, z: 7150, span: 6200 };
+    state.mortar = { x: 7510, z: 7150 };
+    state.target = { x: 8646.6, z: 7858.9 };
+    document.getElementById("brandSub").textContent = "CIE Bakhmut_Skini Conflict • Міномет + Гаубиця + Снайпер";
+    mapImg.src = "bakhmut_skini_map.jpg";
+  }
+
+  state.selectedRing = null;
+  state.sniperSpotIdx = 0;
+  populateMortarBaseSelect();
+  renderPresetList();
+  populateSniperBaseSelect();
+  if (state.appMode === "sniper") renderSniperUI();
+  centerOnCombat();
+  if (!fromQuery) recalculate();
+}
 
 function setAppMode(mode, skipZoom) {
   state.appMode = mode;
