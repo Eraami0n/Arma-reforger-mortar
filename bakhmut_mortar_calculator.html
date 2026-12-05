@@ -164,9 +164,16 @@
     cursor: crosshair;
   }
   #mapCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud-top-stack {
+    position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
   .hud-top {
-    position: absolute; top: 12px; left: 12px; right: 12px;
-    display: flex; justify-content: space-between; pointer-events: none;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .hud-lines-row {
+    display: flex; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none;
   }
   .hud-pill {
     pointer-events: auto;
@@ -222,9 +229,8 @@
     color: #bae6fd; padding: 6px 8px; border-radius: 5px; font-size: 11px; margin-top: 8px; line-height: 1.35;
   }
   .lines-chip-bar {
-    position: absolute; top: 54px; right: 12px; z-index: 20;
     display: none; flex-wrap: wrap; justify-content: flex-end; gap: 5px;
-    max-width: 480px; pointer-events: none;
+    max-width: 100%; pointer-events: none;
   }
   .line-chip {
     pointer-events: auto;
@@ -278,11 +284,17 @@
     .mobile-drawer-handle .grip {
       width: 42px; height: 4px; border-radius: 3px; background: #475569; margin: 0 auto;
     }
+    .hud-top-stack {
+      top: 8px; left: 8px; right: 8px; gap: 6px;
+    }
     .hud-top {
-      top: 8px; left: 8px; right: 8px; gap: 6px; flex-wrap: wrap;
+      gap: 6px; flex-wrap: wrap;
+    }
+    .hud-lines-row {
+      justify-content: flex-start;
     }
     .lines-chip-bar {
-      top: 86px; left: 8px; right: 8px; max-width: none; justify-content: flex-start;
+      justify-content: flex-start;
     }
     .hud-pill {
       padding: 4px 7px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; max-width: 100%;
@@ -501,23 +513,29 @@
   <!-- RIGHT MAP VIEWPORT -->
   <main class="map-stage" id="mapStage">
     <canvas id="mapCanvas"></canvas>
-    <div class="hud-top">
-      <div class="hud-pill">
-        <label><input type="checkbox" id="chkGrid" checked> Сітка</label>
-        <label><input type="checkbox" id="chkBases" checked> Точки Conflict</label>
-        <label><input type="checkbox" id="chkPresets" checked> Позиції мінометів</label>
-        <label><input type="checkbox" id="chkRings" checked> Кільця дальності</label>
+    <div class="hud-top-stack">
+      <div class="hud-top">
+        <div class="hud-pill">
+          <label><input type="checkbox" id="chkGrid" checked> Сітка</label>
+          <label><input type="checkbox" id="chkBases" checked> Точки Conflict</label>
+          <label><input type="checkbox" id="chkPresets" checked> Позиції мінометів</label>
+          <label><input type="checkbox" id="chkRings" checked> Кільця дальності</label>
+        </div>
+        <div class="hud-pill">
+          <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр мапи</button>
+          <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
+        </div>
       </div>
-      <div class="hud-pill">
-        <button id="drawLineBtn" class="btn" style="padding:4px 9px; font-size:11.5px;" onclick="toggleDrawLine()">✏️ Лінія (0/9)</button>
-        <button id="delSelLineBtn" class="btn active-red" style="padding:4px 9px; font-size:11.5px; display:none;" onclick="deleteSelectedLine()">✕ Видалити</button>
-        <button id="undoLineBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню лінію" onclick="undoLastLine()">↶</button>
-        <button id="clearLinesBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі лінії" onclick="clearAllLines()">🗑️</button>
-        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр мапи</button>
-        <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
+      <div class="hud-lines-row">
+        <div class="hud-pill" style="padding:5px 8px; gap:6px;">
+          <button id="drawLineBtn" class="btn" style="padding:4px 9px; font-size:11.5px; white-space:nowrap;" onclick="toggleDrawLine()">✏️ Лінія (0/9)</button>
+          <button id="delSelLineBtn" class="btn active-red" style="padding:4px 9px; font-size:11.5px; display:none; white-space:nowrap;" onclick="deleteSelectedLine()">✕ Видалити</button>
+          <button id="undoLineBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню лінію" onclick="undoLastLine()">↶</button>
+          <button id="clearLinesBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі лінії" onclick="clearAllLines()">🗑️</button>
+        </div>
       </div>
+      <div class="lines-chip-bar" id="linesChipBar"></div>
     </div>
-    <div class="lines-chip-bar" id="linesChipBar"></div>
     <div class="hud-bottom" id="cursorHud">Сітка: — • X: — Z: — • Висота: — м</div>
     <div class="zoom-controls">
       <button class="zbtn" onclick="zoomBy(1.35)">+</button>
