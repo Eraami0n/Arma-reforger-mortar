@@ -221,6 +221,27 @@
     background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.35);
     color: #bae6fd; padding: 6px 8px; border-radius: 5px; font-size: 11px; margin-top: 8px; line-height: 1.35;
   }
+  .lines-chip-bar {
+    position: absolute; top: 54px; right: 12px; z-index: 20;
+    display: none; flex-wrap: wrap; justify-content: flex-end; gap: 5px;
+    max-width: 480px; pointer-events: none;
+  }
+  .line-chip {
+    pointer-events: auto;
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(11,16,23,0.90); backdrop-filter: blur(6px);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 6px; font-family: Consolas, monospace; font-size: 11px; color: #e2e8f0;
+    cursor: pointer; transition: border-color 0.12s, transform 0.1s;
+  }
+  .line-chip.sel { background: rgba(30,41,59,0.96); box-shadow: 0 0 0 1px #fff; }
+  .line-chip .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .line-chip .xbtn {
+    border: none; background: rgba(244,63,94,0.22); color: #fda4af;
+    border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700;
+    cursor: pointer; line-height: 16px;
+  }
+  .line-chip .xbtn:hover { background: #f43f5e; color: #fff; }
 
   /* Mobile UI elements (hidden on desktop) */
   .mobile-drawer-handle { display: none; }
@@ -259,6 +280,9 @@
     }
     .hud-top {
       top: 8px; left: 8px; right: 8px; gap: 6px; flex-wrap: wrap;
+    }
+    .lines-chip-bar {
+      top: 86px; left: 8px; right: 8px; max-width: none; justify-content: flex-start;
     }
     .hud-pill {
       padding: 4px 7px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; max-width: 100%;
@@ -486,12 +510,14 @@
       </div>
       <div class="hud-pill">
         <button id="drawLineBtn" class="btn" style="padding:4px 9px; font-size:11.5px;" onclick="toggleDrawLine()">✏️ Лінія (0/9)</button>
+        <button id="delSelLineBtn" class="btn active-red" style="padding:4px 9px; font-size:11.5px; display:none;" onclick="deleteSelectedLine()">✕ Видалити</button>
         <button id="undoLineBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Скасувати останню лінію" onclick="undoLastLine()">↶</button>
         <button id="clearLinesBtn" class="btn" style="padding:4px 8px; font-size:11.5px; display:none;" title="Очистити всі лінії" onclick="clearAllLines()">🗑️</button>
         <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="centerOnCombat()">Центр мапи</button>
         <button class="btn" style="padding:4px 10px; font-size:11.5px;" onclick="swapPoints()">⇄ Поміняти</button>
       </div>
     </div>
+    <div class="lines-chip-bar" id="linesChipBar"></div>
     <div class="hud-bottom" id="cursorHud">Сітка: — • X: — Z: — • Висота: — м</div>
     <div class="zoom-controls">
       <button class="zbtn" onclick="zoomBy(1.35)">+</button>
@@ -812,7 +838,9 @@ let state = {
   mode: "target", // "mortar" | "target"
   drawMode: false,
   drawStart: null,
-  drawnLines: [], // [{ x1, z1, x2, z2 }] max 9
+  drawnLines: [], // [{ x1, z1, x2, z2, color }] max 9
+  selectedLineIdx: -1,
+  nextLineColorIdx: 0,
   mortar: { x: 7510, z: 7150 },
   target: { x: 8646.6, z: 7858.9 }, // Lumbermill default
   selectedRing: null,
@@ -949,11 +977,37 @@ window.addEventListener("mousemove", e => {
   }
 });
 
+function distPointToSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function hitTestDrawnLine(sx, sy) {
+  let bestIdx = -1, bestD = 13;
+  for (let i = state.drawnLines.length - 1; i >= 0; i--) {
+    const ln = state.drawnLines[i];
+    const p1 = worldToScreen(ln.x1, ln.z1);
+    const p2 = worldToScreen(ln.x2, ln.z2);
+    const dSeg = distPointToSeg(sx, sy, p1.x, p1.y, p2.x, p2.y);
+    const mx = (p1.x + p2.x) * 0.5, my = (p1.y + p2.y) * 0.5;
+    const inPill = (Math.abs(sx - mx) <= 58 && Math.abs(sy - my) <= 13);
+    const d = inPill ? 0 : dSeg;
+    if (d < bestD) { bestD = d; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
 function updateDrawButtons() {
   const btn = document.getElementById("drawLineBtn");
+  const delBtn = document.getElementById("delSelLineBtn");
   const undoBtn = document.getElementById("undoLineBtn");
   const clrBtn = document.getElementById("clearLinesBtn");
+  const chipBar = document.getElementById("linesChipBar");
   const n = state.drawnLines.length;
+  if (state.selectedLineIdx >= n) state.selectedLineIdx = -1;
+
   if (state.drawMode) {
     btn.className = "btn active-blue";
     btn.textContent = state.drawStart ? `✏️ Точка 2 (${n}/${MAX_DRAWN_LINES})` : `✏️ Точка 1 (${n}/${MAX_DRAWN_LINES})`;
@@ -964,6 +1018,55 @@ function updateDrawButtons() {
   const hasAny = n > 0 || Boolean(state.drawStart);
   undoBtn.style.display = hasAny ? "inline-block" : "none";
   clrBtn.style.display = n > 0 ? "inline-block" : "none";
+
+  if (state.selectedLineIdx >= 0 && state.selectedLineIdx < n) {
+    delBtn.style.display = "inline-block";
+    delBtn.textContent = `✕ Видалити #${state.selectedLineIdx + 1}`;
+  } else {
+    delBtn.style.display = "none";
+  }
+
+  // Render clickable chips for each drawn line
+  if (n === 0) {
+    chipBar.style.display = "none";
+    chipBar.innerHTML = "";
+  } else {
+    chipBar.style.display = "flex";
+    chipBar.innerHTML = "";
+    state.drawnLines.forEach((ln, idx) => {
+      const col = ln.color || LINE_COLORS[idx % LINE_COLORS.length];
+      const dist = Math.round(Math.hypot(ln.x2 - ln.x1, ln.z2 - ln.z1));
+      const chip = document.createElement("div");
+      chip.className = "line-chip" + (idx === state.selectedLineIdx ? " sel" : "");
+      chip.style.borderColor = col;
+      chip.innerHTML = `<span class="dot" style="background:${col};"></span><span>#${idx + 1} (${dist}м)</span>`;
+      chip.onclick = () => {
+        state.selectedLineIdx = (state.selectedLineIdx === idx) ? -1 : idx;
+        updateDrawButtons();
+        render();
+      };
+      const xb = document.createElement("button");
+      xb.className = "xbtn";
+      xb.textContent = "✕";
+      xb.title = `Видалити лінію #${idx + 1}`;
+      xb.onclick = (e) => { e.stopPropagation(); deleteLine(idx); };
+      chip.appendChild(xb);
+      chipBar.appendChild(chip);
+    });
+  }
+}
+
+function deleteLine(idx) {
+  if (idx < 0 || idx >= state.drawnLines.length) return;
+  state.drawnLines.splice(idx, 1);
+  if (state.selectedLineIdx === idx) state.selectedLineIdx = -1;
+  else if (state.selectedLineIdx > idx) state.selectedLineIdx--;
+  updateDrawButtons();
+  render();
+}
+
+function deleteSelectedLine() {
+  if (state.selectedLineIdx >= 0) deleteLine(state.selectedLineIdx);
 }
 
 function toggleDrawLine() {
@@ -975,13 +1078,17 @@ function toggleDrawLine() {
   }
   state.drawMode = !state.drawMode;
   if (!state.drawMode) state.drawStart = null;
+  else state.selectedLineIdx = -1;
   updateDrawButtons();
   render();
 }
 
 function undoLastLine() {
   if (state.drawStart) state.drawStart = null;
-  else if (state.drawnLines.length > 0) state.drawnLines.pop();
+  else if (state.drawnLines.length > 0) {
+    state.drawnLines.pop();
+    if (state.selectedLineIdx >= state.drawnLines.length) state.selectedLineIdx = -1;
+  }
   updateDrawButtons();
   render();
 }
@@ -989,16 +1096,21 @@ function undoLastLine() {
 function clearAllLines() {
   state.drawnLines = [];
   state.drawStart = null;
+  state.selectedLineIdx = -1;
   updateDrawButtons();
   render();
 }
 
 window.addEventListener("keydown", e => {
-  if (e.key === "Escape" && (state.drawMode || state.drawStart)) {
+  if (e.key === "Escape" && (state.drawMode || state.drawStart || state.selectedLineIdx >= 0)) {
     state.drawMode = false;
     state.drawStart = null;
+    state.selectedLineIdx = -1;
     updateDrawButtons();
     render();
+  } else if ((e.key === "Delete" || e.key === "Backspace") && state.selectedLineIdx >= 0 && document.activeElement.tagName !== "INPUT") {
+    e.preventDefault();
+    deleteSelectedLine();
   }
 });
 
@@ -1018,13 +1130,29 @@ function handleMapTap(sx, sy, isShift) {
       }
       state.drawStart = { x: wp.x, z: wp.z };
     } else {
-      state.drawnLines.push({ x1: state.drawStart.x, z1: state.drawStart.z, x2: wp.x, z2: wp.z });
+      const col = LINE_COLORS[state.nextLineColorIdx % LINE_COLORS.length];
+      state.nextLineColorIdx++;
+      state.drawnLines.push({ x1: state.drawStart.x, z1: state.drawStart.z, x2: wp.x, z2: wp.z, color: col });
       state.drawStart = null;
       if (state.drawnLines.length >= MAX_DRAWN_LINES) state.drawMode = false;
     }
     updateDrawButtons();
     render();
     return;
+  }
+
+  // CLICK / TAP ON EXISTING DRAWN LINE TO SELECT IT FOR DELETION
+  if (state.drawnLines.length > 0 && !isShift) {
+    const hitIdx = hitTestDrawnLine(sx, sy);
+    if (hitIdx >= 0) {
+      state.selectedLineIdx = (state.selectedLineIdx === hitIdx) ? -1 : hitIdx;
+      updateDrawButtons();
+      render();
+      return;
+    } else if (state.selectedLineIdx >= 0) {
+      state.selectedLineIdx = -1;
+      updateDrawButtons();
+    }
   }
 
   // SNIPER MODE CLICK / TAP HANDLING
@@ -1867,30 +1995,31 @@ function render() {
 function drawUserLines() {
   if (state.drawnLines.length === 0 && !state.drawStart) return;
   ctx.save();
-  const drawOne = (x1, z1, x2, z2, idx, isPreview) => {
+  const drawOne = (x1, z1, x2, z2, idx, col, isPreview, isSel) => {
     const p1 = worldToScreen(x1, z1);
     const p2 = worldToScreen(x2, z2);
-    const col = LINE_COLORS[idx % LINE_COLORS.length];
 
-    // Dark outline for contrast on bright map + colored line
+    // Dark outline (or bright white glow if selected!) + colored line
     ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
-    ctx.strokeStyle = "rgba(11,16,23,0.75)";
-    ctx.lineWidth = isPreview ? 3.5 : 4.6;
+    ctx.strokeStyle = isSel ? "#ffffff" : "rgba(11,16,23,0.75)";
+    ctx.lineWidth = isPreview ? 3.5 : (isSel ? 7.2 : 4.6);
     if (isPreview) ctx.setLineDash([6, 5]);
     ctx.stroke();
 
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
     ctx.strokeStyle = col;
-    ctx.lineWidth = isPreview ? 2.0 : 2.6;
+    ctx.lineWidth = isPreview ? 2.0 : (isSel ? 3.4 : 2.6);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Endpoints
     for (const pt of [p1, p2]) {
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, isPreview ? 4 : 5, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, isPreview ? 4 : (isSel ? 6.5 : 5), 0, Math.PI * 2);
       ctx.fillStyle = col; ctx.fill();
-      ctx.strokeStyle = "#0b1017"; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b1017";
+      ctx.lineWidth = isSel ? 2.2 : 1.6;
+      ctx.stroke();
     }
 
     // Midpoint distance & azimuth pill
@@ -1902,22 +2031,26 @@ function drawUserLines() {
       const lbl = `#${idx + 1} • ${Math.round(dist)}м • ${Math.round(az)}°`;
       ctx.font = "bold 10.5px Consolas, monospace";
       const tw = ctx.measureText(lbl).width;
-      ctx.fillStyle = "rgba(11,16,23,0.88)";
+      ctx.fillStyle = isSel ? "rgba(30,41,59,0.96)" : "rgba(11,16,23,0.88)";
       ctx.fillRect(mx - tw * 0.5 - 5, my - 9, tw + 10, 17);
-      ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = isSel ? "#ffffff" : col;
+      ctx.lineWidth = isSel ? 1.8 : 1.2;
       ctx.strokeRect(mx - tw * 0.5 - 5, my - 9, tw + 10, 17);
       ctx.fillStyle = "#f8fafc";
       ctx.fillText(lbl, mx - tw * 0.5, my + 3);
     }
   };
 
-  state.drawnLines.forEach((ln, idx) => drawOne(ln.x1, ln.z1, ln.x2, ln.z2, idx, false));
+  state.drawnLines.forEach((ln, idx) => {
+    const col = ln.color || LINE_COLORS[idx % LINE_COLORS.length];
+    drawOne(ln.x1, ln.z1, ln.x2, ln.z2, idx, col, false, idx === state.selectedLineIdx);
+  });
 
   if (state.drawStart) {
     const p1 = worldToScreen(state.drawStart.x, state.drawStart.z);
-    const col = LINE_COLORS[state.drawnLines.length % LINE_COLORS.length];
+    const col = LINE_COLORS[state.nextLineColorIdx % LINE_COLORS.length];
     if (state.hover) {
-      drawOne(state.drawStart.x, state.drawStart.z, state.hover.x, state.hover.z, state.drawnLines.length, true);
+      drawOne(state.drawStart.x, state.drawStart.z, state.hover.x, state.hover.z, state.drawnLines.length, col, true, false);
     } else {
       ctx.beginPath(); ctx.arc(p1.x, p1.y, 6, 0, Math.PI * 2);
       ctx.fillStyle = col; ctx.fill();
@@ -2102,6 +2235,7 @@ function selectMap(mapId, fromQuery) {
   state.drawnLines = [];
   state.drawStart = null;
   state.drawMode = false;
+  state.selectedLineIdx = -1;
   updateDrawButtons();
   populateMortarBaseSelect();
   renderPresetList();
